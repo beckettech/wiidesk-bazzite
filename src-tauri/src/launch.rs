@@ -44,7 +44,7 @@ fn run(command: &mut Command) -> Result<(), String> {
 fn yield_launch(app: &AppHandle, id: u64) -> Result<(), String> {
     // why: docs/adr/0001-yield-then-launch.md
     let mut command = Command::new("systemd-run");
-    command.args(["--user", "--collect", "--quiet", "--on-active=2"]);
+    command.args(["--user", "--collect", "--quiet", "--on-active=2", "--timer-property=AccuracySec=100ms"]);
     match crate::keeper::home_id(std::env::var("SteamGameId").ok().as_deref()) {
         Some(home) => {
             let exe = std::env::current_exe().map_err(|err| format!("cannot find the app's own path: {err}"))?;

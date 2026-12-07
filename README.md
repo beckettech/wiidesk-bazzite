@@ -56,6 +56,21 @@ A file in the pack replaces the bundled one with the same path. Nothing in that 
 
 The focused tile plays its loop if the pack has one for that game's id. Otherwise a slow pan and zoom runs over the game's Steam hero image. Turn it off with the system reduced-motion setting or `reduceMotion` in the settings.
 
+## Install on Bazzite
+
+The binary links against the host's WebKitGTK, so build it in a Fedora container that matches the host (Bazzite 45 is Fedora 45):
+
+```
+distrobox create -n wiidesk-build -i registry.fedoraproject.org/fedora-toolbox:45
+distrobox enter wiidesk-build -- sudo dnf install -y webkit2gtk4.1-devel gtk3-devel systemd-devel \
+  librsvg2-devel openssl-devel libsoup3-devel gcc rust cargo
+distrobox enter wiidesk-build -- sh -c 'cd src-tauri && cargo build --release'
+```
+
+Copy `src-tauri/target/release/wiidesk-bazzite` and a launcher that exports `WEBKIT_DISABLE_DMABUF_RENDERER=1` to `~/.local/opt/wiidesk-bazzite/`, put your pack in `~/.local/share/wiidesk-bazzite/pack`, then `steamos-add-to-steam` a `.desktop` file named WiiDesk that points at the launcher. Nothing autostarts. To leave the app, press the Steam button and choose Exit Game.
+
+The UI is embedded at build time, so `touch src-tauri/src/main.rs` before rebuilding after a UI-only change.
+
 ## Build
 
 Needs Rust 1.92+, WebKitGTK 4.1, GTK 3, and libudev headers. On Debian or Ubuntu:

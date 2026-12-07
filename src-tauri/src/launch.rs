@@ -41,23 +41,30 @@ fn run(command: &mut Command) -> Result<(), String> {
     status.success().then_some(()).ok_or_else(|| format!("{command:?} failed: {status}"))
 }
 
+fn yield_launch(app: &AppHandle, id: u64) -> Result<(), String> {
+    // why: docs/adr/0001-yield-then-launch.md
+    let mut command = Command::new("systemd-run");
+    command.args(["--user", "--collect", "--quiet", "--on-active=2"]);
+    match crate::keeper::home_id(std::env::var("SteamGameId").ok().as_deref()) {
+        Some(home) => {
+            let exe = std::env::current_exe().map_err(|err| format!("cannot find the app's own path: {err}"))?;
+            command.arg(exe).args(["--keep", &id.to_string(), &home.to_string()]);
+        }
+        None => {
+            command.arg("steam").arg(format!("{RUN_GAME}{id}"));
+        }
+    }
+    run(&mut command)?;
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn launch(app: AppHandle, target: String) -> Result<(), String> {
     match parse(&target)? {
-        Target::Steam(id) => {
-            // why: docs/adr/0001-yield-then-launch.md
-            run(Command::new("systemd-run")
-                .args(["--user", "--collect", "--quiet", "--on-active=2", "steam"])
-                .arg(format!("{RUN_GAME}{id}")))?;
-            app.exit(0);
-        }
-        Target::Web(url) if is_youtube_tv(&url) => {
-            // why: docs/adr/0005-youtube-tv-brave.md
-            run(Command::new("systemd-run")
-                .args(["--user", "--collect", "--quiet", "--on-active=2", "steam"])
-                .arg(format!("{RUN_GAME}{YOUTUBE_TV_SHORTCUT}")))?;
-            app.exit(0);
-        }
+        Target::Steam(id) => yield_launch(&app, id)?,
+        // why: docs/adr/0005-youtube-tv-brave.md
+        Target::Web(url) if is_youtube_tv(&url) => yield_launch(&app, YOUTUBE_TV_SHORTCUT)?,
         Target::Web(url) => run(Command::new("steam").arg(format!("steam://openurl/{url}")))?,
     }
     Ok(())

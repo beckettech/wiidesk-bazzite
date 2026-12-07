@@ -1,4 +1,5 @@
 mod input;
+mod keeper;
 mod launch;
 mod pack;
 mod steam;
@@ -7,6 +8,9 @@ mod testutil;
 mod vdf;
 
 fn main() {
+    if let Some((game, home)) = keeper::request(std::env::args().skip(1)) {
+        return keeper::run(game, home);
+    }
     tauri::Builder::default()
         .register_uri_scheme_protocol("wiidesk", |ctx, request| pack::serve(ctx.app_handle(), request))
         .invoke_handler(tauri::generate_handler![launch::launch, steam::steam_import, steam::disc_launch_target])

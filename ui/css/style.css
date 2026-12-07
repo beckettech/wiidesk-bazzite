@@ -52,11 +52,6 @@ html.dark-theme {
     from {opacity: 1;} to {opacity: 0;}
 }
 
-@keyframes msgcard-appear {
-    from {transform: scale(0);}
-    to {transform: scale(1);}
-}
-
 @keyframes focus-pulse {
     50% {
         border-color: #8fdcfb;

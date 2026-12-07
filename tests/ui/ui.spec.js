@@ -428,3 +428,11 @@ test('without the app nothing is imported and the saved channels stay as they ar
     await boot(page, { channels: CHANNELS.slice(0, 3), imported: IMPORTED });
     await expect(page.locator('.grid .ch.occupied')).toHaveCount(3);
 });
+
+test('every @keyframes rule in the stylesheet is used', () => {
+    const css = require('fs').readFileSync(path.resolve(__dirname, '../../ui/css/style.css'), 'utf8');
+    const unused = [...css.matchAll(/@keyframes\s+([\w-]+)/g)]
+        .map(m => m[1])
+        .filter(name => css.split(name).length < 3);
+    expect(unused).toEqual([]);
+});

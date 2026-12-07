@@ -1,105 +1,43 @@
-var bgMusicAudio = new Audio('audio/bg-music.mp3');
+var bgMusicAudio = new Audio();
 bgMusicAudio.loop = true;
 bgMusicAudio.volume = userConfig ? userConfig.musicVol : 0.5;
 
-var introBgMusic;
+var soundUrls = {};
 
-function setBGMusic(fileLocation, introLocation) {
-    bgMusicAudio = new Audio(fileLocation);
-    bgMusicAudio.loop = true;
-    bgMusicAudio.volume = userConfig ? userConfig.musicVol : 0.5;
-
-    if (introLocation) {
-        introBgMusic = new Audio(introLocation);
-        introBgMusic.volume = userConfig ? userConfig.musicVol : 0.5;
-        introBgMusic.play();
-
-        introBgMusic.addEventListener('ended', () => {
-            bgMusicToggle(true);
-        });
-    }
+function soundUrl(name) {
+    var path = 'audio/' + name;
+    // why: docs/adr/0002-sound-through-blob-urls.md
+    if (!window.__TAURI__) return Promise.resolve(path);
+    return soundUrls[name] = soundUrls[name] || fetch(path)
+        .then(r => r.ok ? r.blob() : Promise.reject(new Error(path + ': ' + r.status)))
+        .then(blob => URL.createObjectURL(blob));
 }
 
 function bgMusicToggle(forceToggle) {
-
-    if (forceToggle !== undefined) {
-        if (forceToggle == false) {
-            bgMusicAudio.pause();
-        } else if (forceToggle == true) {
-            bgMusicAudio.play().catch(e => console.log('BG music play failed:', e));
-        }
-
-    } else if (!bgMusicAudio.paused) {
-        bgMusicAudio.pause();
-
-    } else if (bgMusicAudio.paused) {
-        bgMusicAudio.play().catch(e => console.log('BG music play failed:', e));
-    }
-}
-
-function bgMusicIntroToggle(forceToggle) {
-    if (!introBgMusic) return;
-
-    if (forceToggle !== undefined) {
-        if (forceToggle == false) {
-            introBgMusic.pause();
-        } else if (forceToggle == true) {
-            introBgMusic.play().catch(e => console.log('Intro music play failed:', e));
-        }
-
-    } else if (!introBgMusic.paused) {
-        introBgMusic.pause();
-
-    } else if (introBgMusic.paused) {
-        introBgMusic.play().catch(e => console.log('Intro music play failed:', e));
-    }
-}
-
-function getBGMusicState() {
-    return {
-        intro: introBgMusic ? !introBgMusic.paused : false,
-        main: !bgMusicAudio.paused
-    };
-}
-
-function playMusic(name, vol, loop) {
-
-    if (!bgMusicAudio.paused) {
-        bgMusicAudio.pause();
-    }
-
-    if (!name) return alert('You must provide a file name from the "audio/" dir.!');
-    if (!vol) return alert('You must provide a volume value!');
-
-    var music = new Audio('audio/' + name);
-    music.volume = vol;
-    music.loop = loop ? true : false;
-    music.play().catch(e => console.log('Music play failed:', e));
+    var play = forceToggle !== undefined ? forceToggle : bgMusicAudio.paused;
+    if (!play) return bgMusicAudio.pause();
+    soundUrl('bg-music.mp3')
+        .then(url => {
+            if (!bgMusicAudio.src) bgMusicAudio.src = url;
+            return bgMusicAudio.play();
+        })
+        .catch(e => console.log('BG music play failed:', e));
 }
 
 function playSFX(name, vol) {
-
-    if (document.hidden || !document.hasFocus()) return;
+    if (document.hidden) return;
     if (!name) return console.log('playSFX: No file name provided');
     if (vol === undefined) vol = 0.5;
 
-    var sfx = new Audio('audio/' + name);
-    sfx.volume = vol;
-    sfx.play().catch(e => console.log('SFX play failed:', name, e));
+    soundUrl(name)
+        .then(url => {
+            var sfx = new Audio(url);
+            sfx.volume = vol;
+            return sfx.play();
+        })
+        .catch(e => console.log('SFX play failed:', name, e));
 }
 
 function playSFXMulti(vol, names) {
-
-    if (document.hidden || !document.hasFocus()) return;
-
-    if (Array.isArray(names)) {
-        names.forEach(name => {
-            var sfx = new Audio('audio/' + name);
-            sfx.volume = vol;
-            sfx.play().catch(e => console.log('Multi-SFX play failed:', name, e));
-        });
-
-    } else {
-        alert('playSFXMulti: Your files must in a array!')
-    }
+    names.forEach(name => playSFX(name, vol));
 }

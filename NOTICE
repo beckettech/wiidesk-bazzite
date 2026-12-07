@@ -1,0 +1,44 @@
+NOTICE
+
+WiiDesk for Bazzite is a modified version of WiiDesk, which is itself a
+modified version of "Onliine" by JerosGamer89.
+
+Original project: Onliine
+  https://github.com/jerosajose/onliine
+  Original author: JerosGamer89
+  License: GNU Affero General Public License v3.0 (AGPL-3.0)
+
+Modified project: WiiDesk
+  https://github.com/WiiDesk/WiiDesk
+  Modifications by: WiiDesk
+  Modifications Copyright (C) 2026 WiiDesk
+  License: AGPL-3.0
+  Code copied from commit d5beb9050103982f0219eb74df074ede6136ed88
+
+This project: WiiDesk for Bazzite
+  A Linux build for Bazzite in Steam Game Mode (gamescope), wrapped in a
+  Tauri 2 shell with controller input read in Rust.
+  Modifications Copyright (C) 2026 BEKtech
+  License: AGPL-3.0 (see LICENSE)
+
+Only code and license text were copied from WiiDesk: index.html,
+css/style.css, and the js/ files the page loads. Upstream audio, fonts,
+images, and channel art are not part of this repository. A user may point
+the app at a local copy of them at runtime (see README.md).
+
+Bundled third-party code:
+  jQuery 3.7.0, (c) OpenJS Foundation and other contributors, MIT License
+
+Significant changes from WiiDesk:
+  - Electron IPC replaced by Tauri commands; launch accepts only
+    steam://rungameid/<id> and https:// targets, validated in Rust.
+  - Controller navigation added: focus manager, dock, page turns, Home
+    menu on Start, and a right-stick pointer. Pad input comes from Rust
+    (gilrs) inside Tauri, or from the browser Gamepad API outside it.
+  - Nintendo-derived sounds, fonts, chrome images, and the Disc, Mii,
+    Photo, Shop, and News channels removed. Neutral CSS chrome and
+    original placeholder tones replace them.
+  - Health and safety splash removed; the menu opens directly.
+  - Node file storage replaced by browser storage.
+  - Unused upstream files (howler.js, settings.js, buttons.js,
+    channel-manager/index.html, css/base.css, channel art pages) dropped.

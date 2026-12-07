@@ -676,7 +676,14 @@
                 : 'Opens in the Steam browser.';
         }
 
-        function cmOpenModal(title, saveLabel) {
+        function cmShowPreview(id, src) {
+            var box = document.getElementById(id);
+            box.innerHTML = src ? mediaTag(src, '') : '?';
+            var img = box.querySelector('img');
+            if (img) img.onerror = function() { box.textContent = '?'; };
+        }
+
+        function cmOpenModal(title, saveLabel, shown) {
             cmPendingReads = 0;
             cmSetSaveBusy(false);
             document.getElementById('cmModalTitle').textContent = title;
@@ -684,8 +691,8 @@
             document.getElementById('cmIconFile').value = '';
             document.getElementById('cmPreviewImageFile').value = '';
             document.getElementById('cmPreviewMusicFile').value = '';
-            document.getElementById('cmIconPreview').innerHTML = cmUploadedIcon ? mediaTag(cmUploadedIcon, '') : '?';
-            document.getElementById('cmPreviewImagePreview').innerHTML = cmUploadedPreviewImage ? mediaTag(cmUploadedPreviewImage, '') : '?';
+            cmShowPreview('cmIconPreview', shown.icon);
+            cmShowPreview('cmPreviewImagePreview', shown.wide);
             document.getElementById('cmMusicFileName').textContent = cmUploadedPreviewMusic ? 'Current preview music kept' : '';
             document.getElementById('cmModalOverlay').style.display = 'flex';
             playSFX('button-select.mp3', userConfig.sfxVol);
@@ -698,7 +705,7 @@
             cmUploadedPreviewImage = null;
             cmUploadedPreviewMusic = null;
             cmSetLaunchType('steam', '');
-            cmOpenModal('Add a Channel', 'Add Channel');
+            cmOpenModal('Add a Channel', 'Add Channel', {});
         }
 
         function cmOpenEditModal(index) {
@@ -710,7 +717,7 @@
             cmUploadedPreviewMusic = (ch.customArt && ch.customArt.previewMusic) || null;
             var target = ch.target || '';
             cmSetLaunchType(target.startsWith('https://') ? 'website' : 'steam', target);
-            cmOpenModal('Edit Channel', 'Save Changes');
+            cmOpenModal('Edit Channel', 'Save Changes', channelPreviews(ch));
         }
 
         function cmCloseModal() {

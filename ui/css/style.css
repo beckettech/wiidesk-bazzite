@@ -1442,6 +1442,7 @@ button.set-btn.focused {
     gap: 4.5vh 2vw;
 }
 
+.cm-item, .cm-add-tile { scroll-margin: 16vh 0 22vh; }
 .cm-item { position: relative; }
 .cm-item .ch { cursor: grab; transition: transform 150ms ease; }
 .cm-item .ch.occupied.dragging {

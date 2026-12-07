@@ -68,7 +68,10 @@ var Nav = (function () {
                 labelTimer = setTimeout(() => playSFX('vwoop.mp3', userConfig.sfxVol), 500);
             }
         }
-        if (!opts.fromPointer) snapPointer(el);
+        if (!opts.fromPointer) {
+            if (layer()) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            snapPointer(el);
+        }
         if (el.matches('input, textarea, select')) el.focus();
         else if (document.activeElement && document.activeElement.matches('input, textarea, select')) {
             document.activeElement.blur();

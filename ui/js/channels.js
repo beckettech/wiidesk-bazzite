@@ -46,6 +46,12 @@ function channelArtHtml(channel) {
     return art.outerHTML;
 }
 
+function channelPreviews(channel) {
+    var art = channel.customArt || {};
+    var icon = art.icon || channel.steamArt || (channel.channelart ? '' : 'channelart/' + channel.id + '.png');
+    return { icon: icon, wide: art.previewImage || channel.steamHero || icon };
+}
+
 function steamChannel(entry) {
     return { id: entry.id, title: entry.title, target: entry.target, source: 'steam', steamArt: entry.art || undefined, steamHero: entry.hero || undefined, loopSrc: entry.loop || undefined };
 }

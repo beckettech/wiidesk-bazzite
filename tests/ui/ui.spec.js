@@ -632,3 +632,54 @@ test('every class and id in the stylesheets is used by the markup or scripts, or
         .filter(name => !src.includes(name) && !packOnly.includes(name));
     expect(unused).toEqual([]);
 });
+
+test('the dashed add tile stays reachable by D-pad and on screen at the end of a long list', async ({ page }) => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: 'game-' + i, title: 'Game ' + i, target: 'steam://rungameid/' + (2000 + i) }));
+    await boot(page, { channels: many });
+    await page.click('.wii-btn');
+    await page.click('#openChannelManagerBtn');
+    await page.waitForFunction(() => Nav.focused() && Nav.focused().closest('#channelManagerView'));
+    const wrap = page.locator('.cm-wrap');
+    expect(await wrap.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    const add = page.locator('.cm-add-tile');
+    expect(await add.evaluate(el => el.getBoundingClientRect().bottom > innerHeight)).toBe(true);
+    for (let i = 0; i < 80 && !(await add.evaluate(el => el.classList.contains('focused'))); i++) await pad(page, 'down');
+    await expect(add).toHaveClass(/focused/);
+    const box = await add.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const bar = document.querySelector('#channelManagerView .bottombar').getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, barTop: bar.top };
+    });
+    expect(box.top).toBeGreaterThan(0);
+    expect(box.bottom).toBeLessThanOrEqual(box.barTop);
+    await page.screenshot({ path: path.join(SHOTS, 'manager-add-tile.png') });
+});
+
+test('the Edit screen shows Steam art for a Steam game, the hero for its preview, and a ? only when there is none', async ({ page }) => {
+    const channels = [
+        { id: 'steam-1', title: 'Hero Game', target: 'steam://rungameid/1', source: 'steam', steamArt: ART, steamHero: HERO },
+        { id: 'steam-3', title: 'Plain Game', target: 'steam://rungameid/3', source: 'steam', steamArt: ART },
+        { id: 'custom-1', title: 'Mine', target: 'steam://rungameid/4', customArt: { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } },
+        { id: 'custom-2', title: 'Bare', target: 'steam://rungameid/5' }
+    ];
+    await boot(page, { channels });
+    await page.evaluate(() => { cmChannels = userChannels.slice(); cmRenderGrid(); });
+    const edit = async title => {
+        const index = await page.evaluate(t => cmChannels.findIndex(ch => ch.title === t), title);
+        await page.evaluate(i => cmOpenEditModal(i), index);
+        return page.evaluate(() => ({
+            icon: document.querySelector('#cmIconPreview img') && document.querySelector('#cmIconPreview img').getAttribute('src'),
+            wide: document.querySelector('#cmPreviewImagePreview img') && document.querySelector('#cmPreviewImagePreview img').getAttribute('src'),
+            iconText: document.getElementById('cmIconPreview').textContent
+        }));
+    };
+    expect(await edit('Hero Game')).toMatchObject({ icon: ART, wide: HERO });
+    expect(await edit('Plain Game')).toMatchObject({ icon: ART, wide: ART });
+    expect(await edit('Mine')).toMatchObject({ icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' });
+    await edit('Bare');
+    await page.waitForFunction(() => document.getElementById('cmIconPreview').textContent === '?');
+    await page.evaluate(() => cmOpenEditModal(cmChannels.findIndex(ch => ch.title === 'Hero Game')));
+    await page.screenshot({ path: path.join(SHOTS, 'edit-steam-art.png') });
+    await page.click('#cmSave');
+    expect((await stored(page)).find(ch => ch.id === 'steam-1').steamArt).toBe(ART);
+});

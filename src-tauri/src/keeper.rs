@@ -116,9 +116,9 @@ mod tests {
     #[test]
     fn the_menu_counts_as_running_except_for_the_keeper_itself() {
         let tree = Tree::new();
-        process(&tree, 20, &["/home/bazzite/.local/opt/wiidesk-bazzite/wiidesk-bazzite", "--keep", "1", "2"]);
+        process(&tree, 20, &["/home/user/.local/opt/wiidesk-bazzite/wiidesk-bazzite", "--keep", "1", "2"]);
         assert!(!menu_running(&tree.0));
-        process(&tree, 21, &["/home/bazzite/.local/opt/wiidesk-bazzite/wiidesk-bazzite"]);
+        process(&tree, 21, &["/home/user/.local/opt/wiidesk-bazzite/wiidesk-bazzite"]);
         assert!(menu_running(&tree.0));
     }
 

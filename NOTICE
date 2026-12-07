@@ -29,16 +29,25 @@ the app at a local copy of them at runtime (see README.md).
 Bundled third-party code:
   jQuery 3.7.0, (c) OpenJS Foundation and other contributors, MIT License
 
-Significant changes from WiiDesk:
+Significant changes from WiiDesk (modified December 2026, from the upstream
+commit above):
   - Electron IPC replaced by Tauri commands; launch accepts only
     steam://rungameid/<id> and https:// targets, validated in Rust.
   - Controller navigation added: focus manager, dock, page turns, Home
     menu on Start, and a right-stick pointer. Pad input comes from Rust
     (gilrs) inside Tauri, or from the browser Gamepad API outside it.
-  - Nintendo-derived sounds, fonts, chrome images, and the Disc, Mii,
-    Photo, Shop, and News channels removed. Neutral CSS chrome and
-    original placeholder tones replace them.
-  - Health and safety splash removed; the menu opens directly.
+  - Steam shortcuts and installed games are imported as channels, with their
+    Steam art, and a small Rust helper brings the menu back when a launched
+    game exits.
+  - Upstream's css/base.css, css/style.css and markup are kept as the base.
+    Images, fonts, music, sounds, the health and safety screen and the stock
+    Disc, Mii, Photo, Shop and News channels are read from a local pack at
+    run time and are not part of this repository. The sounds in ui/audio are
+    original placeholder tones.
+  - The clock is 12-hour with AM/PM and the date is month/day.
   - Node file storage replaced by browser storage.
-  - Unused upstream files (howler.js, settings.js, buttons.js,
-    channel-manager/index.html, css/base.css, channel art pages) dropped.
+  - Upstream files not used here (howler.js, settings.js, buttons.js,
+    channel-manager/index.html, channel art pages) dropped.
+
+WiiDesk for Bazzite is not affiliated with or endorsed by Nintendo. Wii is a
+trademark of Nintendo.

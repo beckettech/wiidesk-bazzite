@@ -2,7 +2,9 @@
 
 A Wii-style channel menu for Bazzite in Steam Game Mode. It is a Linux fork of [WiiDesk](https://github.com/WiiDesk/WiiDesk), which comes from [Onliine](https://github.com/jerosajose/onliine) by JerosGamer89. The web UI runs in a Tauri 2 shell, and controller input is read in Rust.
 
-Status: milestones M0 to M3 (menu on WiiDesk's own CSS, sound, controller navigation, launch bridge, Steam import with grid art, animated loops). Boot integration and packaging come later.
+Status: menu on WiiDesk's own CSS, sound, controller navigation, launch bridge, Steam import with grid art, animated loops, a Channel Manager that matches the release video, and a return to the menu when a launched game exits. Boot integration and packaging come later.
+
+WiiDesk for Bazzite is not affiliated with or endorsed by Nintendo. Wii is a trademark of Nintendo. The repository ships no Nintendo assets (see below).
 
 ## Controls
 
@@ -22,7 +24,7 @@ Under Steam Input, follow [docs/steam-input.md](docs/steam-input.md) so the righ
 
 ## Launching
 
-Channels launch `steam://rungameid/<id>` (Steam apps and 64-bit non-Steam shortcut ids) or open `https://` links. Anything else is rejected in Rust. To start a game, the app exits and asks Steam to run the title, so the overlay and Steam Input attach to the game ([ADR 0001](docs/adr/0001-yield-then-launch.md)).
+Channels launch `steam://rungameid/<id>` (Steam apps and 64-bit non-Steam shortcut ids) or open `https://` links. Anything else is rejected in Rust. To start a game, the app exits and asks Steam to run the title, so the overlay and Steam Input attach to the game ([ADR 0001](docs/adr/0001-yield-then-launch.md)). A small helper (the same binary, run as `--keep`) waits for that game to exit and then asks Steam to start WiiDesk again; see [the design](docs/designs/return-to-wiidesk.md).
 
 ## Steam import
 

@@ -4,7 +4,7 @@ Status: accepted, replaces the hand-written chrome from M0 to M2.
 
 ## Why
 
-The menu looked like "a WiiDesk-style launcher", not WiiDesk. The cause was our own CSS and markup: spacing, frame shapes, hover states and the clock were close but never the same. Beck's bar is that it passes for the Windows release, so the base is now upstream's code at d5beb90, the commit the release video shows. It is AGPL-3.0, already credited in NOTICE.
+The menu looked like "a WiiDesk-style launcher", not WiiDesk. The cause was our own CSS and markup: spacing, frame shapes, hover states and the clock were close but never the same. The bar is that it passes for the Windows release, so the base is now upstream's code at d5beb90, the commit the release video shows. It is AGPL-3.0, already credited in NOTICE.
 
 ## What changed
 

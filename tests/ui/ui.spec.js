@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const { test, expect } = require('@playwright/test');
 
 const INDEX = 'file://' + path.resolve(__dirname, '../../ui/index.html');
@@ -430,7 +431,7 @@ test('without the app nothing is imported and the saved channels stay as they ar
 });
 
 test('every @keyframes rule in the stylesheet is used', () => {
-    const css = require('fs').readFileSync(path.resolve(__dirname, '../../ui/css/style.css'), 'utf8');
+    const css = fs.readFileSync(path.resolve(__dirname, '../../ui/css/style.css'), 'utf8');
     const unused = [...css.matchAll(/@keyframes\s+([\w-]+)/g)]
         .map(m => m[1])
         .filter(name => css.split(name).length < 3);
@@ -533,4 +534,14 @@ test('the pointer over an empty slot, even one on the next page, changes neither
     expect(await page.evaluate(() => document.elementFromPoint(Nav.pointer().x, Nav.pointer().y).closest('.ch').classList.contains('blank'))).toBe(true);
     expect(await menuPage(page)).toBe(1);
     expect(await page.evaluate(() => Nav.focused().classList.contains('blank'))).toBe(false);
+});
+
+test('every class and id in the stylesheets is used by the markup or scripts, or by the pack-only splash', () => {
+    const read = f => fs.readFileSync(path.join(__dirname, '../../ui', f), 'utf8');
+    const css = ['css/style.css', 'css/base.css'].map(read).join('').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^}]*\}/g, '{}');
+    const src = ['index.html', ...fs.readdirSync(path.join(__dirname, '../../ui/js')).map(f => 'js/' + f)].map(read).join('');
+    const packOnly = ['warning', 'warning-container', 'warn-icon', 'desc'];
+    const unused = [...new Set([...css.matchAll(/[.#]([a-zA-Z_][\w-]*)/g)].map(m => m[1]))]
+        .filter(name => !src.includes(name) && !packOnly.includes(name));
+    expect(unused).toEqual([]);
 });

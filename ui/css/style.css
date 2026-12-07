@@ -176,11 +176,6 @@ a, button {
     text-align: center;
 }
 
-.splash div .collabo {
-    height: 15vh;
-    margin-bottom: 30px;
-}
-
 .splash .warning {
     width: 100%;
     height: 100%;
@@ -774,25 +769,6 @@ body:has(.main-menu.ch-trans-on) .ch-selection {
     right: -2.5vw;
 }
 
-#homeNotAv {
-    display: none;
-    opacity: 0;
-    position: absolute;
-    top: 7vh; left: 10vw;
-    height: 10vh;
-    aspect-ratio: 1/1;
-    pointer-events: none;
-    animation: hnotav 2s linear forwards;
-    z-index: 99;
-}
-
-@keyframes hnotav {
-    0% {opacity: 0;}
-    5% {opacity: 1;}
-    90% {opacity: 1;}
-    100% {opacity: 0;}
-}
-
 .home-menu {
     background-color: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(3px);
@@ -914,37 +890,6 @@ body:has(.main-menu.ch-trans-on) .ch-selection {
 .home-menu .bar-bottom:hover .remote,
 .home-menu .bar-bottom.focused .remote {
     top: -17.5vh;
-}
-
-.test-settings-panel {
-    display: none;
-    background-color: rgba(0, 0, 0, 0.92);
-    color: #eee;
-    position: absolute;
-    inset: 0;
-    z-index: 450;
-    flex-direction: column;
-}
-
-.test-settings-panel .bar-top {
-    background-color: black;
-    border-bottom: 2px solid #ddd;
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
-    padding-inline: 3vw;
-    height: 15vh;
-}
-
-.test-settings-panel .bar-top span {
-    font-size: 3em;
-    transform: translateY(1vh);
-}
-
-.test-settings-panel .bar-top img {
-    height: 7vh;
-    margin-bottom: 2vh;
-    cursor: pointer;
 }
 
 .test-settings-buttons {
@@ -1272,47 +1217,6 @@ button.set-btn.focused {
     background-image: url('../assets/wii-settings.png');
 }
 
-#page-buttons div {
-    top: 44%;
-}
-
-#setting-pages {
-    scrollbar-width: none;
-    display: flex;
-    overflow-x: auto;
-}
-
-#setting-page {
-    position: relative;
-    min-width: 100vw;
-    height: 100vh;
-}
-
-#setting-page .content {
-    width: fit-content;
-    height: fit-content;
-    position: absolute;
-    margin: auto;
-    bottom: 5vh;
-    right: 0;
-    left: 0;
-    top: 0;
-}
-
-#setting-page button {
-    display: block;
-    width: 50vw;
-    margin: 2.5vh auto;
-}
-
-#setting-page button:where(:first-child) {
-    margin-top: 0;
-}
-
-#setting-page button:where(:last-child) {
-    margin-bottom: 0;
-}
-
 .msgboard {
     background-image: linear-gradient(to bottom, #cecfd7, #f0f0f0, #cecfd7);
     position: absolute;
@@ -1409,47 +1313,6 @@ button.set-btn.focused {
     filter: brightness(50%);
 }
 
-.msgboard .card {
-    background-color: #fff;
-    box-shadow: 2vh 2vh #0000001e;
-    width: 30vh; min-height: 15vh;
-    padding-bottom: 4vh;
-    border: 0.25vh #a0a0a0 solid;
-    border-top: 3vh #a0a0a0 solid;
-    border-radius: 3vh;
-    outline: 0.75vh white solid;
-    position: absolute;
-}
-
-.msgboard .card .mii {
-    height: 8vh;
-    margin: 2vh 0 0 3vh;
-}
-
-.msgboard .card span {
-    font-family: serif;
-    color: #888;
-    font-size: 3vh;
-    text-align: center;
-    line-height: 5vh;
-    border-bottom: 0.1vh solid #3bb7ff;
-    position: absolute;
-    bottom: 2vh; left: 1vh; right: 1vh;
-}
-
-.msgboard .opened .alt-btn.back {
-    position: absolute;
-    bottom: 5vh; left: 10vh;
-}
-
-.msgboard .opened {
-    z-index: 3;
-    display: none;
-    justify-content: center;
-    align-items: center;
-    animation: fadeIn 250ms ease-in forwards;
-}
-
 .msgboard .memo {
     background-image: url('../assets/wii-logo-memo.svg');
     background-repeat: no-repeat;
@@ -1474,33 +1337,6 @@ button.set-btn.focused {
     display: block;
     width: 100%;
     text-align: center;
-}
-
-.msgboard .memo .mii {
-    height: 10vh;
-    margin: 2vh 0 -3vh 6vh;
-}
-
-.msgboard .memo .lines {
-    display: flex;
-    flex-direction: column;
-    text-align: left;
-    padding: 5vh 2vh;
-}
-
-.msgboard .memo .lines span,
-.msgboard .memo .lines a {
-    font-family: serif;
-    color: #888;
-    font-size: 3vh;
-    line-height: 5vh;
-    border-bottom: 0.1vh solid gray;
-    padding-left: 5vh;
-}
-
-.msgboard .memo .lines a:hover,
-.msgboard .memo .lines a.focused {
-    text-decoration: 0.3vh #3bb7ff underline;
 }
 
 @media (max-aspect-ratio: 4/3) {
@@ -1762,15 +1598,6 @@ html.dark-theme .bottom-bar .info .jg {
 
 html.dark-theme .ch-selection .thecontent .buttons {
     background-image: url('../assets/dark-splash-bar.png');
-}
-
-.theme-back {
-    background: none;
-    border: none;
-    color: #7ab8ff;
-    font-size: 2vh;
-    cursor: pointer;
-    margin-top: 2vh;
 }
 
 html.dark-theme .msgboard {

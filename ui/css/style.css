@@ -1320,6 +1320,19 @@ button.set-btn.focused {
     filter: brightness(50%);
 }
 
+.msgboard .opened {
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    animation: fadeIn 250ms ease-in forwards;
+}
+
+.msgboard .opened .alt-btn.back {
+    position: absolute;
+    bottom: 5vh; left: 10vh;
+}
+
 .msgboard .memo {
     background-image: url('../assets/wii-logo-memo.svg');
     background-repeat: no-repeat;
@@ -1335,6 +1348,22 @@ button.set-btn.focused {
     outline: 0.75vh white solid;
     position: absolute;
     animation: msgcard-appear 250ms ease-out forwards;
+}
+
+.msgboard .memo .lines {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    padding: 5vh 2vh;
+}
+
+.msgboard .memo .lines span {
+    font-family: serif;
+    color: #888;
+    font-size: 3vh;
+    line-height: 5vh;
+    border-bottom: 0.1vh solid gray;
+    padding-left: 5vh;
 }
 
 .msgboard .memo .title {
@@ -1571,6 +1600,7 @@ button.set-btn.selected {
 .cm-icon-preview img,
 .cm-icon-preview video { width: 100%; height: 100%; object-fit: cover; }
 .cm-icon-preview-wide { width: 14vh; }
+.cm-icon-preview iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
 
 .cm-launch-type { display: flex; gap: 3vw; font-size: 1.9vh; color: #444; }
 .cm-launch-type label { display: flex; align-items: center; gap: 0.5vh; font-weight: normal; }

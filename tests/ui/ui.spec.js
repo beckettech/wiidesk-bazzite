@@ -32,9 +32,10 @@ async function boot(page, { tauri = false, channels = CHANNELS, imported = [], h
         }];
         if (tauri) {
             window.__invoked = [];
+            window.__returnMarker = window.__returnMarker || false;
             window.__imported = imported;
             window.__discTarget = discTarget;
-            window.fetch = url => Promise.resolve({ ok: true, blob: () => Promise.resolve(url) });
+            window.fetch = url => Promise.resolve({ ok: true, blob: () => Promise.resolve(url), text: () => Promise.resolve('') });
             URL.createObjectURL = url => 'blob:wiidesk/' + url.split('/').pop();
             window.__TAURI__ = {
                 event: { listen: (name, cb) => { window.__emit = payload => cb({ payload }); return Promise.resolve(); } },
@@ -42,6 +43,11 @@ async function boot(page, { tauri = false, channels = CHANNELS, imported = [], h
                     invoke: (cmd, args) => {
                         if (cmd === 'steam_import') return Promise.resolve(window.__imported);
                         if (cmd === 'disc_launch_target') return Promise.resolve(window.__discTarget);
+                        if (cmd === 'take_return_marker') {
+                            const marked = window.__returnMarker;
+                            window.__returnMarker = false;
+                            return Promise.resolve(marked);
+                        }
                         window.__invoked.push([cmd, args]);
                         return Promise.resolve();
                     }
@@ -682,4 +688,75 @@ test('the Edit screen shows Steam art for a Steam game, the hero for its preview
     await page.screenshot({ path: path.join(SHOTS, 'edit-steam-art.png') });
     await page.click('#cmSave');
     expect((await stored(page)).find(ch => ch.id === 'steam-1').steamArt).toBe(ART);
+});
+
+const splashState = page => page.evaluate(() => ({
+    warning: !!document.querySelector('.splash:not(.welcomeback) .warning'),
+    welcome: !document.querySelector('.welcomeback').classList.contains('disabled')
+}));
+
+test('a cold start still waits on the health warning, and shows no welcome-back screen', async ({ page }) => {
+    await page.route('**/assets/splash.html', route => route.fulfill({ body: '<div class="warning">warning</div>' }));
+    await boot(page);
+    expect(await splashState(page)).toEqual({ warning: true, welcome: false });
+});
+
+test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives way to the menu after 3 s', async ({ page }) => {
+    await page.route('**/assets/splash.html', route => route.fulfill({ body: '<div class="warning">warning</div>' }));
+    await boot(page);
+    await page.evaluate(() => rm2());
+    await page.waitForLoadState('load');
+    await expect(page.locator('.welcomeback')).not.toHaveClass(/disabled/);
+    expect(await splashState(page)).toEqual({ warning: false, welcome: true });
+    expect(await page.evaluate(() => sessionStorage.getItem('wiidesk-skipwarn'))).toBeNull();
+    await expect(page.locator('.welcomeback')).toHaveClass(/disabled/, { timeout: 4000 });
+    await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
+});
+
+test('the keeper marker shows the welcome-back screen once, and a cold start after it waits on the warning', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.__returnMarker = sessionStorage.getItem('test-marker') !== 'used';
+        sessionStorage.setItem('test-marker', 'used');
+    });
+    await boot(page, { tauri: true });
+    await expect(page.locator('.welcomeback')).not.toHaveClass(/disabled/);
+    expect((await splashState(page)).welcome).toBe(true);
+    await expect(page.locator('.welcomeback')).toHaveClass(/disabled/, { timeout: 4000 });
+    await page.reload();
+    await page.waitForFunction(() => window.Nav && Nav.focused());
+    expect(await splashState(page)).toEqual({ warning: false, welcome: false });
+});
+
+test('Edit shows the built-in channel art page for a stock channel and its preview video in the wide box', async ({ page }) => {
+    await boot(page, { channels: CHANNELS.slice(0, 2) });
+    await page.evaluate(stock => { cmChannels = mergeImports(userChannels, stock, []); cmRenderGrid(); }, [
+        { id: 'news', title: 'News Channel', assets: 'assets/channels/', channelart: 'channelart/', videoformat: 'mp4', source: 'stock' },
+        { id: 'mii', title: 'Mii Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' }
+    ]);
+    const previews = title => page.evaluate(t => {
+        cmOpenEditModal(cmChannels.findIndex(ch => ch.title === t));
+        const icon = document.querySelector('#cmIconPreview iframe');
+        const wide = document.querySelector('#cmPreviewImagePreview img, #cmPreviewImagePreview video');
+        return {
+            icon: icon && icon.getAttribute('src'),
+            wide: wide && wide.getAttribute('src'),
+            iconText: document.getElementById('cmIconPreview').textContent
+        };
+    }, title);
+    expect(await previews('Mii Channel')).toEqual({ icon: 'channelart/mii/channel.html', wide: 'assets/channels/mii/video.gif', iconText: '' });
+    expect(await previews('News Channel')).toMatchObject({ icon: 'channelart/news/channel.html', wide: 'assets/channels/news/video.mp4' });
+});
+
+test('the Message Board opens on the Memo with a Back button that returns to the menu', async ({ page }) => {
+    await boot(page);
+    await page.click('.diary-btn');
+    await expect(page.locator('.msgboard .memo .title')).toHaveText('Memo');
+    await expect(page.locator('.msgboard .memo .lines span')).toHaveText(['This is a nice sample letter,', 'with multiple lines.']);
+    await expect(page.locator('.msgboard .opened .back')).toBeVisible();
+    await page.click('.msgboard .opened .back');
+    await expect(page.locator('.msgboard')).toBeHidden();
+    await page.click('.diary-btn');
+    await expect(page.locator('.msgboard')).toBeVisible();
+    await pad(page, 'b');
+    await expect(page.locator('.msgboard')).toBeHidden();
 });

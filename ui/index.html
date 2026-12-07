@@ -77,7 +77,7 @@
             detectPack();
             await importSteam();
             renderMainMenuGrid();
-            await splashGate();
+            if (!(await cameBack())) await splashGate();
             startup();
         });
 
@@ -88,6 +88,11 @@
 </head>
 <body>
     <div class="splash disabled"></div>
+
+    <div class="splash welcomeback disabled">
+        <img src="assets/return.gif" class="channels" alt="" />
+        <span class="tip"><strong>PRO TIP:</strong>&nbsp;Press Start to open the Wii pause menu</span>
+    </div>
 
     <div class="main-menu disabled">
         <div class="grid">
@@ -121,8 +126,18 @@
         </div>
     </div>
 
-    <div class="msgboard" data-back=".backtowiimenu">
+    <div class="msgboard" data-back=".opened .back, .backtowiimenu">
         <div class="bg"></div>
+        <div class="opened">
+            <div class="memo">
+                <span class="title">Memo</span>
+                <div class="lines">
+                    <span>This is a nice sample letter,</span>
+                    <span>with multiple lines.</span>
+                </div>
+            </div>
+            <a class="alt-btn back">Back</a>
+        </div>
         <div class="bottom">
             <span id="date2"></span>
             <div class="lateral">
@@ -676,9 +691,9 @@
                 : 'Opens in the Steam browser.';
         }
 
-        function cmShowPreview(id, src) {
+        function cmShowPreview(id, src, html) {
             var box = document.getElementById(id);
-            box.innerHTML = src ? mediaTag(src, '') : '?';
+            box.innerHTML = html || (src ? mediaTag(src, '') : '?');
             var img = box.querySelector('img');
             if (img) img.onerror = function() { box.textContent = '?'; };
         }
@@ -691,7 +706,7 @@
             document.getElementById('cmIconFile').value = '';
             document.getElementById('cmPreviewImageFile').value = '';
             document.getElementById('cmPreviewMusicFile').value = '';
-            cmShowPreview('cmIconPreview', shown.icon);
+            cmShowPreview('cmIconPreview', shown.icon, shown.iconHtml);
             cmShowPreview('cmPreviewImagePreview', shown.wide);
             document.getElementById('cmMusicFileName').textContent = cmUploadedPreviewMusic ? 'Current preview music kept' : '';
             document.getElementById('cmModalOverlay').style.display = 'flex';
@@ -885,7 +900,7 @@
             });
         });
 
-        $(".backtowiimenu").click(() => {
+        $(".msgboard .opened .back, .backtowiimenu").click(() => {
             playSFX('button-cancel.mp3', userConfig.sfxVol);
             $(".msgboard").fadeOut();
         });

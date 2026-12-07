@@ -64,6 +64,9 @@ pub fn run(game: u64, home: u64) {
     steam_run(game);
     wait_for_game(proc, app_id(game), START_TIMEOUT, POLL);
     if !menu_running(proc) {
+        if let Some(dir) = crate::welcome::keeper_data_dir() {
+            crate::welcome::mark(&dir);
+        }
         steam_run(home);
     }
 }

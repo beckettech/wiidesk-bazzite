@@ -34,7 +34,10 @@ function zip() {
 function rm2() {
     playSFX('returntomenu.mp3', userConfig.sfxVol);
     setTimeout(() => {document.body.classList.add("fadeOut");}, 1000);
-    setTimeout(() => location.reload(), 1500);
+    setTimeout(() => {
+        sessionStorage.setItem('wiidesk-skipwarn', 'true');
+        location.reload();
+    }, 1500);
 }
 
 function detectPack() {
@@ -67,6 +70,27 @@ function splashGate() {
             };
         });
     });
+}
+
+async function cameBack() {
+    if (sessionStorage.getItem('wiidesk-skipwarn')) {
+        sessionStorage.removeItem('wiidesk-skipwarn');
+        return showWelcomeBack();
+    }
+    if (!window.__TAURI__) return false;
+    var marked = await window.__TAURI__.core.invoke('take_return_marker').catch(() => false);
+    return marked ? showWelcomeBack() : false;
+}
+
+function showWelcomeBack() {
+    var welcome = document.querySelector('.welcomeback');
+    welcome.classList.remove('disabled');
+    window.splashRelease = () => {};
+    return new Promise(done => setTimeout(() => {
+        window.splashRelease = null;
+        welcome.classList.add('disabled');
+        done(true);
+    }, 3000));
 }
 
 function startup() {

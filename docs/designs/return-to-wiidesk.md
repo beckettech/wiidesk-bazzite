@@ -36,3 +36,11 @@ Nothing is installed, enabled or autostarted. The unit is transient and ends whe
 - The exact `SteamGameId` value Steam gives WiiDesk.
 - The `AppId=` value in a shortcut game's `reaper` command line.
 - How long Steam's UI shows before WiiDesk is back.
+
+## Welcome-back screen on return
+
+Approved by the owner on Dec 7, 2026. Upstream WiiDesk sets a `wiidesk-skipwarn` flag in `sessionStorage` before it reloads from HOME > Wii Menu > Yes, and then shows `assets/return.gif` (the welcome-back animation) for 3 seconds instead of the health warning. That path is copied as is, because a reload keeps `sessionStorage`.
+
+The helper starts a new WiiDesk process, so `sessionStorage` is empty. Instead the helper writes an empty marker file, `return.flag`, in `~/.local/share/wiidesk-bazzite/` (or `$XDG_DATA_HOME/wiidesk-bazzite/`) just before it asks Steam to start WiiDesk. At startup the page calls the Rust command `take_return_marker`, which deletes the marker and returns true only if it was written in the last 2 minutes. A stale marker from a failed relaunch is deleted and ignored, so a later cold start still shows the health warning.
+
+Presses during the 3 seconds of the welcome-back screen are swallowed, so nothing behind it opens. The tip under the animation says "Press Start" where upstream says "Press ESC", because the couch uses a controller.

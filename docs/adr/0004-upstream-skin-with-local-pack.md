@@ -22,4 +22,4 @@ The menu looked like "a WiiDesk-style launcher", not WiiDesk. The cause was our 
 
 ## Not done
 
-Upstream's disc-insert spin, the welcome-back screen and the ESC tip are not reproduced. They need features we do not have (a disc drive, a profile).
+Upstream's disc-insert spin is not reproduced; its CSS keeps the disc off-screen, so upstream does not show it either. The welcome-back screen is reproduced for returns to the menu; see docs/designs/return-to-wiidesk.md.

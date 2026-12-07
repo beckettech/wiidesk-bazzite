@@ -48,7 +48,14 @@ function channelArtHtml(channel) {
 
 function channelPreviews(channel) {
     var art = channel.customArt || {};
-    var icon = art.icon || channel.steamArt || (channel.channelart ? '' : 'channelart/' + channel.id + '.png');
+    if (channel.channelart && !art.icon) {
+        var stock = channel.assets ? channel.assets + channel.id + '/' : '';
+        return {
+            iconHtml: channelArtHtml(channel),
+            wide: art.previewImage || stock + 'video.' + (channel.videoformat || 'gif')
+        };
+    }
+    var icon = art.icon || channel.steamArt || 'channelart/' + channel.id + '.png';
     return { icon: icon, wide: art.previewImage || channel.steamHero || icon };
 }
 

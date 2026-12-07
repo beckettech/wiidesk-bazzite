@@ -11,6 +11,12 @@ const SHORTCUT_TYPE: u64 = 0x0200_0000;
 const INSTALLED: u64 = 4;
 const SKIPPED_APP_IDS: [u64; 1] = [228_980];
 const SKIPPED_NAME_PREFIXES: [&str; 3] = ["Proton", "Steam Linux Runtime", "Steamworks Common"];
+const SKIPPED_LAUNCHERS: [&str; 6] = ["heroic", "heroic games launcher", "lutris", "bottles", "emudeck", "steam rom manager"];
+
+fn is_launcher_shortcut(title: &str) -> bool {
+    let name = title.trim().to_ascii_lowercase();
+    SKIPPED_LAUNCHERS.iter().any(|launcher| name == *launcher || name.starts_with(&format!("{launcher} ")))
+}
 struct ArtKind {
     grid_suffixes: &'static [&'static str],
     cache_names: &'static [&'static str],
@@ -114,6 +120,7 @@ fn shortcuts(user: &Path) -> Vec<Shortcut> {
                 .unwrap_or_else(|| legacy_shortcut_appid(entry.text("Exe").unwrap_or_default(), &title));
             Some(Shortcut { appid, title })
         })
+        .filter(|shortcut| !is_launcher_shortcut(&shortcut.title))
         .collect()
 }
 
@@ -296,7 +303,7 @@ mod tests {
         tree.write("userdata/1000/config/shortcuts.vdf", shortcuts_vdf(&[(Some(8), "Other User Game", "x")]));
         tree.write(
             "userdata/2000/config/shortcuts.vdf",
-            shortcuts_vdf(&[(Some(0xF398_1C18), "Heroic", "\"/usr/bin/heroic\""), (None, "Old Entry", "\"/opt/old\"")]),
+            shortcuts_vdf(&[(Some(0xF398_1C18), "Fixture Game", "\"/usr/bin/heroic\""), (None, "Old Entry", "\"/opt/old\"")]),
         );
         tree.write("userdata/2000/config/grid/4086832152.png", b"png");
         tree.write("userdata/2000/config/grid/620p.jpg", b"jpg");
@@ -363,7 +370,7 @@ mod tests {
         assert_eq!(
             summary,
             [
-                ("shortcut-4086832152", "Heroic", "steam://rungameid/17552810437114855424".into(), Some("steam-art/userdata/2000/config/grid/4086832152.png")),
+                ("shortcut-4086832152", "Fixture Game", "steam://rungameid/17552810437114855424".into(), Some("steam-art/userdata/2000/config/grid/4086832152.png")),
                 (&*format!("shortcut-{old}"), "Old Entry", format!("steam://rungameid/{}", shortcut_game_id(old)), None),
                 ("steam-400", "Portal", "steam://rungameid/400".into(), Some("steam-art/appcache/librarycache/400_header.jpg")),
                 ("steam-620", "Portal 2", "steam://rungameid/620".into(), Some("steam-art/userdata/2000/config/grid/620p.jpg")),
@@ -392,6 +399,38 @@ mod tests {
         fs::remove_file(tree.0.join("userdata/2000/config/grid/620p.jpg")).unwrap();
         let portal2 = import(&tree.0, None).into_iter().find(|c| c.id == "steam-620").unwrap();
         assert_eq!(portal2.art.as_deref(), Some("steam-art/appcache/librarycache/620/abc123/header.jpg"));
+    }
+
+    #[test]
+    fn launcher_front_ends_are_recognized_by_their_names() {
+        for name in ["Heroic", "Heroic Games Launcher", "Lutris", "Bottles", "EmuDeck", "EmuDeck Tools", "Steam ROM Manager"] {
+            assert!(is_launcher_shortcut(name), "{name}");
+        }
+        for name in ["Fortnite", "LEGO Star Wars: The Skywalker Saga", "The Heroic Quest", "Heroism"] {
+            assert!(!is_launcher_shortcut(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn launcher_shortcuts_are_skipped_and_their_games_are_kept() {
+        let tree = fixture();
+        tree.write(
+            "userdata/2000/config/shortcuts.vdf",
+            shortcuts_vdf(&[
+                (Some(1), "Heroic Games Launcher", "flatpak"),
+                (Some(2), "Fortnite", "flatpak"),
+                (Some(3), "Lutris", "lutris"),
+                (Some(4), "LEGO Star Wars: The Skywalker Saga", "flatpak"),
+                (Some(5), "Bottles", "bottles"),
+                (Some(6), "EmuDeck", "emudeck"),
+            ]),
+        );
+        let titles: Vec<_> = import(&tree.0, None)
+            .into_iter()
+            .filter(|c| c.id.starts_with("shortcut-"))
+            .map(|c| c.title)
+            .collect();
+        assert_eq!(titles, ["Fortnite", "LEGO Star Wars: The Skywalker Saga"]);
     }
 
     #[test]

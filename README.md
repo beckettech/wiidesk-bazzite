@@ -31,7 +31,7 @@ At start the app reads Steam's files and adds a channel for each game that is no
 - Non-Steam shortcuts from `userdata/<account>/config/shortcuts.vdf`, for the account marked `MostRecent` in `config/loginusers.vdf` (never `userdata/0`). Their ids are the 64-bit `steam://rungameid/` ids.
 - Installed Steam games from every library listed in `steamapps/libraryfolders.vdf` (`appmanifest_*.acf`, fully installed only; Proton, Steam Linux Runtime and Steamworks redistributables are skipped).
 
-Steam is found in `~/.local/share/Steam`, `~/.steam/steam` or the Flatpak Steam folder; set `WIIDESK_STEAM_DIR` to point elsewhere. Imported channels go after your manual ones and keep the position you give them. A channel you remove stays removed until you reset the channels in settings, which reimports everything. Games that are no longer installed disappear.
+Steam is found in `~/.local/share/Steam`, `~/.steam/steam` or the Flatpak Steam folder; set `WIIDESK_STEAM_DIR` to point elsewhere. Launcher front-ends (Heroic, Lutris, Bottles, EmuDeck, Steam ROM Manager) are skipped, so their games can sit on the menu as their own channels. Imported channels go after your manual ones and keep the position you give them. A channel you remove stays removed until you reset the channels in settings, which reimports everything. Games that are no longer installed disappear.
 
 Tile art comes from `userdata/<account>/config/grid/` (`<id>.png`, `<id>_hero.png`, `<id>p.png`) and then Steam's `appcache/librarycache`. A game without art gets a plain tile with its first letter. The art is served from the Steam folder through `wiidesk://localhost/steam-art/` for those two folders and image files only ([ADR 0003](docs/adr/0003-steam-art-scheme.md)).
 

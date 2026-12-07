@@ -64,6 +64,16 @@ function mergeImports(channels, imported, hidden) {
     return pinDefaultChannels(added.filter(ch => ch.source === 'stock').concat(merged, added.filter(ch => ch.source !== 'stock')), imported);
 }
 
+function applyDiscTarget(channels, discTarget) {
+    return channels.map(function (ch) {
+        if (ch.id !== 'disc') return ch;
+        if (discTarget) return Object.assign({}, ch, { target: discTarget });
+        var copy = Object.assign({}, ch);
+        delete copy.target;
+        return copy;
+    });
+}
+
 function makeChannel(channeljson) {
 
     var target = document.querySelector('.grid .ch.blank');

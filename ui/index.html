@@ -62,8 +62,9 @@
                     stock = [];
                 }
                 var steam = (await window.__TAURI__.core.invoke('steam_import')).map(steamChannel);
+                var discTarget = await window.__TAURI__.core.invoke('disc_launch_target');
                 var hidden = WiiDeskStorage.load('wiidesk-hidden-imports', []);
-                userChannels = mergeImports(userChannels, stock.map(ch => Object.assign({ source: 'stock' }, ch)).concat(steam), hidden);
+                userChannels = applyDiscTarget(mergeImports(userChannels, stock.map(ch => Object.assign({ source: 'stock' }, ch)).concat(steam), hidden), discTarget || null);
                 WiiDeskStorage.save('wiidesk-channels', userChannels);
                 cmChannels = userChannels.slice();
             } catch (err) {

@@ -17,6 +17,38 @@ fn is_launcher_shortcut(title: &str) -> bool {
     let name = title.trim().to_ascii_lowercase();
     SKIPPED_LAUNCHERS.iter().any(|launcher| name == *launcher || name.starts_with(&format!("{launcher} ")))
 }
+
+fn has_subcommand(opts: &str, command: &str) -> bool {
+    opts.split_whitespace()
+        .skip_while(|word| !word.eq_ignore_ascii_case(command))
+        .nth(2)
+        .is_some()
+}
+
+fn is_moonlight_launcher(title: &str, opts: &str) -> bool {
+    let name = title.trim().to_ascii_lowercase();
+    let opts_l = opts.to_ascii_lowercase();
+    let moonlight = name == "moonlight"
+        || name.starts_with("moonlight ")
+        || opts_l.contains("com.moonlight_stream.moonlight")
+        || opts_l.split_whitespace().any(|w| w == "moonlight" || w.ends_with("/moonlight") || w.ends_with("moonlight.exe"));
+    moonlight && !has_subcommand(opts, "stream")
+}
+
+fn is_disc_backend(exe: &str, opts: &str) -> bool {
+    let exe_l = exe.to_ascii_lowercase();
+    let opts_l = opts.to_ascii_lowercase();
+    let dolphin = exe_l.contains("dolphin")
+        || opts_l.contains("org.dolphinemu.dolphin-emu")
+        || opts_l.split_whitespace().any(|w| w.contains("dolphin-emu") || w.ends_with("/dolphin") || w.ends_with("dolphin.exe"));
+    dolphin && !opts.split_whitespace().any(|w| w == "-e" || w == "--exec" || w.starts_with("-e=") || w.starts_with("--exec="))
+}
+
+fn skip_import(shortcut: &Shortcut) -> bool {
+    is_launcher_shortcut(&shortcut.title)
+        || is_moonlight_launcher(&shortcut.title, &shortcut.launch_options)
+        || is_disc_backend(&shortcut.exe, &shortcut.launch_options)
+}
 struct ArtKind {
     grid_suffixes: &'static [&'static str],
     cache_names: &'static [&'static str],
@@ -103,6 +135,8 @@ pub fn logged_in_user(root: &Path) -> Option<PathBuf> {
 struct Shortcut {
     appid: u32,
     title: String,
+    exe: String,
+    launch_options: String,
 }
 
 fn shortcuts(user: &Path) -> Vec<Shortcut> {
@@ -114,14 +148,27 @@ fn shortcuts(user: &Path) -> Vec<Shortcut> {
         .iter()
         .filter_map(|(_, entry)| {
             let title = entry.text("AppName")?.to_owned();
+            let exe = entry.text("Exe").unwrap_or_default().to_owned();
+            let launch_options = entry.text("LaunchOptions").unwrap_or_default().to_owned();
             let appid = entry
                 .number("appid")
                 .map(|id| id as u32)
-                .unwrap_or_else(|| legacy_shortcut_appid(entry.text("Exe").unwrap_or_default(), &title));
-            Some(Shortcut { appid, title })
+                .unwrap_or_else(|| legacy_shortcut_appid(&exe, &title));
+            Some(Shortcut { appid, title, exe, launch_options })
         })
-        .filter(|shortcut| !is_launcher_shortcut(&shortcut.title))
         .collect()
+}
+
+fn imported_shortcuts(user: &Path) -> Vec<Shortcut> {
+    shortcuts(user).into_iter().filter(|shortcut| !skip_import(shortcut)).collect()
+}
+
+pub fn disc_target(root: &Path) -> Option<String> {
+    let user = logged_in_user(root)?;
+    shortcuts(&user)
+        .into_iter()
+        .find(|shortcut| is_disc_backend(&shortcut.exe, &shortcut.launch_options))
+        .map(|shortcut| format!("{RUN_GAME}{}", shortcut_game_id(shortcut.appid)))
 }
 
 struct App {
@@ -215,6 +262,11 @@ pub fn steam_import(app: tauri::AppHandle) -> Vec<Channel> {
     root().map(|root| import(&root, pack.as_deref())).unwrap_or_default()
 }
 
+#[tauri::command]
+pub fn disc_launch_target() -> Option<String> {
+    root().as_deref().and_then(disc_target)
+}
+
 fn channel(root: &Path, user: Option<&Path>, pack: Option<&Path>, id: String, title: String, game_id: u64, ids: (u64, Option<u64>)) -> Channel {
     Channel {
         id,
@@ -229,7 +281,7 @@ fn channel(root: &Path, user: Option<&Path>, pack: Option<&Path>, id: String, ti
 fn import(root: &Path, pack: Option<&Path>) -> Vec<Channel> {
     let user = logged_in_user(root);
     let user = user.as_deref();
-    let from_shortcuts = user.iter().flat_map(|u| shortcuts(u)).map(|s| {
+    let from_shortcuts = user.iter().flat_map(|u| imported_shortcuts(u)).map(|s| {
         let appid = u64::from(s.appid);
         channel(root, user, pack, format!("shortcut-{appid}"), s.title, shortcut_game_id(s.appid), (appid, None))
     });
@@ -270,14 +322,19 @@ mod tests {
     const BASE: u64 = 76_561_197_960_265_728;
 
     fn shortcuts_vdf(entries: &[(Option<u32>, &str, &str)]) -> Vec<u8> {
+        let with_opts: Vec<_> = entries.iter().map(|&(appid, name, exe)| (appid, name, exe, "")).collect();
+        shortcuts_vdf_opts(&with_opts)
+    }
+
+    fn shortcuts_vdf_opts(entries: &[(Option<u32>, &str, &str, &str)]) -> Vec<u8> {
         let mut doc = b"\x00shortcuts\0".to_vec();
-        for (i, (appid, name, exe)) in entries.iter().enumerate() {
+        for (i, (appid, name, exe, opts)) in entries.iter().enumerate() {
             doc.extend(format!("\x00{i}\0").as_bytes());
             if let Some(id) = appid {
                 doc.extend(b"\x02appid\0");
                 doc.extend(id.to_le_bytes());
             }
-            doc.extend(format!("\x01AppName\0{name}\0\x01Exe\0{exe}\0\x00tags\0\x08").as_bytes());
+            doc.extend(format!("\x01AppName\0{name}\0\x01Exe\0{exe}\0\x01LaunchOptions\0{opts}\0\x00tags\0\x08").as_bytes());
             doc.push(8);
         }
         doc.extend([8, 8]);
@@ -409,6 +466,10 @@ mod tests {
         for name in ["Fortnite", "LEGO Star Wars: The Skywalker Saga", "The Heroic Quest", "Heroism"] {
             assert!(!is_launcher_shortcut(name), "{name}");
         }
+        assert!(is_moonlight_launcher("Moonlight", "run com.moonlight_stream.Moonlight"));
+        assert!(!is_moonlight_launcher("Hogwarts Legacy", "run com.moonlight_stream.Moonlight stream R2-D2 Hogwarts"));
+        assert!(is_disc_backend("/usr/bin/flatpak", "run org.DolphinEmu.dolphin-emu"));
+        assert!(!is_disc_backend("/usr/bin/flatpak", "run org.DolphinEmu.dolphin-emu -e /games/game.iso"));
     }
 
     #[test]
@@ -467,6 +528,46 @@ mod tests {
         tree.write("outside/pic.png", b"png");
         std::os::unix::fs::symlink(tree.0.join("outside"), tree.0.join("appcache/librarycache/escape")).unwrap();
         assert!(art_path(&tree.0, "steam-art/appcache/librarycache/escape/pic.png").is_none());
+    }
+
+    #[test]
+    fn moonlight_launcher_is_skipped_and_direct_streams_are_kept() {
+        let tree = fixture();
+        tree.write(
+            "userdata/2000/config/shortcuts.vdf",
+            shortcuts_vdf_opts(&[
+                (Some(1), "Moonlight", "/usr/bin/flatpak", "run com.moonlight_stream.Moonlight"),
+                (Some(2), "Hogwarts Legacy", "/usr/bin/flatpak", "run com.moonlight_stream.Moonlight stream R2-D2 \"Hogwarts Legacy\""),
+                (Some(3), "Moonlight Split Fiction", "/usr/bin/flatpak", "run com.moonlight_stream.Moonlight stream R2-D2 \"Split Fiction\""),
+                (Some(4), "Lutris", "lutris", ""),
+            ]),
+        );
+        let titles: Vec<_> = import(&tree.0, None)
+            .into_iter()
+            .filter(|c| c.id.starts_with("shortcut-"))
+            .map(|c| c.title)
+            .collect();
+        assert_eq!(titles, ["Hogwarts Legacy", "Moonlight Split Fiction"]);
+    }
+
+    #[test]
+    fn the_disc_channel_uses_the_dolphin_launcher_and_hides_it_from_imports() {
+        let tree = fixture();
+        tree.write(
+            "userdata/2000/config/shortcuts.vdf",
+            shortcuts_vdf_opts(&[
+                (Some(10), "Dolphin (GameCube/Wii)", "/usr/bin/flatpak", "run org.DolphinEmu.dolphin-emu"),
+                (Some(11), "Mario Kart Wii", "/usr/bin/flatpak", "run org.DolphinEmu.dolphin-emu -u /tmp/dolphin -b -e /games/mkw.wbfs"),
+                (Some(12), "Wii Sports", "/usr/bin/flatpak", "run org.DolphinEmu.dolphin-emu --exec=/games/sports.iso"),
+            ]),
+        );
+        let imported: Vec<_> = import(&tree.0, None)
+            .into_iter()
+            .filter(|c| c.id.starts_with("shortcut-"))
+            .map(|c| c.title)
+            .collect();
+        assert_eq!(imported, ["Mario Kart Wii", "Wii Sports"]);
+        assert_eq!(disc_target(&tree.0), Some(format!("{RUN_GAME}{}", shortcut_game_id(10))));
     }
 
     #[test]

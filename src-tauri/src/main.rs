@@ -9,7 +9,7 @@ mod vdf;
 fn main() {
     tauri::Builder::default()
         .register_uri_scheme_protocol("wiidesk", |ctx, request| pack::serve(ctx.app_handle(), request))
-        .invoke_handler(tauri::generate_handler![launch::launch, steam::steam_import])
+        .invoke_handler(tauri::generate_handler![launch::launch, steam::steam_import, steam::disc_launch_target])
         .setup(|app| {
             if let Some(dir) = pack::dir(app.handle()) {
                 eprintln!("wiidesk: local asset pack: {}", dir.display());

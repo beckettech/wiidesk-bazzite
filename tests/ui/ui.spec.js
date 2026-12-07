@@ -15,8 +15,8 @@ const CHANNELS = NAMES.map((title, i) => ({
 
 const BUTTON = { a: 0, b: 1, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, up: 12, down: 13, left: 14, right: 15, guide: 16 };
 
-async function boot(page, { tauri = false, channels = CHANNELS, imported = [], hidden = [] } = {}) {
-    await page.addInitScript(({ tauri, channels, imported, hidden }) => {
+async function boot(page, { tauri = false, channels = CHANNELS, imported = [], hidden = [], discTarget = null } = {}) {
+    await page.addInitScript(({ tauri, channels, imported, hidden, discTarget }) => {
         localStorage.setItem('wiidesk-channels', JSON.stringify(channels));
         localStorage.setItem('wiidesk-hidden-imports', JSON.stringify(hidden));
         window.__played = [];
@@ -33,6 +33,7 @@ async function boot(page, { tauri = false, channels = CHANNELS, imported = [], h
         if (tauri) {
             window.__invoked = [];
             window.__imported = imported;
+            window.__discTarget = discTarget;
             window.fetch = url => Promise.resolve({ ok: true, blob: () => Promise.resolve(url) });
             URL.createObjectURL = url => 'blob:wiidesk/' + url.split('/').pop();
             window.__TAURI__ = {
@@ -40,13 +41,14 @@ async function boot(page, { tauri = false, channels = CHANNELS, imported = [], h
                 core: {
                     invoke: (cmd, args) => {
                         if (cmd === 'steam_import') return Promise.resolve(window.__imported);
+                        if (cmd === 'disc_launch_target') return Promise.resolve(window.__discTarget);
                         window.__invoked.push([cmd, args]);
                         return Promise.resolve();
                     }
                 }
             };
         }
-    }, { tauri, channels, imported, hidden });
+    }, { tauri, channels, imported, hidden, discTarget });
     await page.goto(INDEX);
     await page.waitForFunction(() => window.Nav && Nav.focused() && Nav.focused().matches('.grid .ch'));
 }
@@ -573,6 +575,35 @@ test('reset and the channel manager keep the stock set in its upstream slots', a
         return userChannels[0].id;
     });
     expect(blocked).toBe('disc');
+});
+
+test('the Disc Channel starts Dolphin, and the Dolphin and Moonlight launchers stay off the menu', async ({ page }) => {
+    const DOLPHIN = 'steam://rungameid/9584365790463787008';
+    const imported = [
+        { id: 'shortcut-11', title: 'Mario Kart Wii', target: 'steam://rungameid/10222941433543786496' },
+        { id: 'shortcut-12', title: 'Hogwarts Legacy', target: 'steam://rungameid/15966534093915553792' }
+    ];
+    await boot(page, { tauri: true, channels: [], imported, discTarget: DOLPHIN });
+    await page.waitForFunction(n => document.querySelectorAll('.grid .ch.occupied').length === n, DEFAULT_TITLES.length + 2);
+    expect(await tileTitles(page)).toEqual(DEFAULT_TITLES.concat(['Mario Kart Wii', 'Hogwarts Legacy']));
+    expect((await stored(page)).find(ch => ch.id === 'disc').target).toBe(DOLPHIN);
+    await focusTitle(page, 'Disc Channel');
+    await emit(page, { kind: 'press', key: 'a' });
+    await expect(page.locator('.ch-selection')).toBeVisible();
+    await expect(page.locator('.letsago')).not.toHaveClass(/disabled-btn/);
+    await emit(page, { kind: 'press', key: 'a' });
+    expect(await page.evaluate(() => window.__invoked)).toEqual([['launch', { target: DOLPHIN }]]);
+});
+
+test('without a Dolphin shortcut the Disc Channel has no Start action', async ({ page }) => {
+    await boot(page, { tauri: true, channels: [], imported: [], discTarget: null });
+    const disc = (await stored(page)).find(ch => ch.id === 'disc');
+    expect(disc.target).toBeUndefined();
+    await focusTitle(page, 'Disc Channel');
+    await emit(page, { kind: 'press', key: 'a' });
+    await expect(page.locator('.letsago')).toHaveClass(/disabled-btn/);
+    await emit(page, { kind: 'press', key: 'a' });
+    expect(await page.evaluate(() => window.__invoked)).toEqual([]);
 });
 
 test('the pointer over an empty slot, even one on the next page, changes neither focus nor page', async ({ page }) => {

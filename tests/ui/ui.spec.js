@@ -758,7 +758,7 @@ test('the Message Board opens on the Memo with a Back button that returns to the
     await expect(page.locator('.msgboard')).toBeHidden();
 });
 
-test('the welcome-back screen uses upstream markup: inside .splash, with the PRO TIP line at the bottom and the animation 70vw wide from 10vh down', async ({ page }) => {
+test('the welcome-back screen uses upstream markup: inside .splash, with the tip at the bottom and the animation 70vw wide from 10vh down', async ({ page }) => {
     await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
     await boot(page);
     const layout = await page.evaluate(() => {
@@ -778,7 +778,7 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the PRO
     });
     expect(layout).toEqual({
         insideSplash: true,
-        tip: 'PRO TIP: Press the HOME Button to open the Wii pause menu',
+        tip: 'Press the HOME Button to open the Wii pause menu',
         homeIcon: true,
         tipBottomGap: 5,
         tipCentered: true,

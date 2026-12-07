@@ -86,12 +86,18 @@ function showWelcomeBack() {
     var welcome = document.querySelector('.welcomeback');
     welcome.closest('.splash').classList.remove('disabled');
     welcome.classList.remove('disabled');
-    window.splashRelease = () => {};
-    return new Promise(done => setTimeout(() => {
-        window.splashRelease = null;
-        welcome.closest('.splash').classList.add('disabled');
-        done(true);
-    }, 3000));
+    return new Promise(done => {
+        var finish = () => {
+            clearTimeout(timer);
+            window.splashRelease = null;
+            welcome.closest('.splash').classList.add('disabled');
+            done(true);
+        };
+        var timer = setTimeout(finish, 3000);
+        window.splashRelease = key => {
+            if (key === 'start') finish();
+        };
+    });
 }
 
 function startup() {

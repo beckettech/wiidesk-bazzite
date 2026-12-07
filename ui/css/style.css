@@ -250,6 +250,12 @@ a, button {
     opacity: 0.6;
 }
 
+.splash .tip .home-icon {
+    height: 1.3em;
+    width: 1.3em;
+    vertical-align: -0.3em;
+}
+
 .splash .channels {
     width: 70vw;
     position: absolute;

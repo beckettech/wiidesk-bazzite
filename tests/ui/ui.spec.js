@@ -768,7 +768,8 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the PRO
         const style = getComputedStyle(gif);
         return {
             insideSplash: welcome.parentElement.classList.contains('splash'),
-            tip: welcome.querySelector('.tip').textContent.replace(/\s+/g, ' '),
+            tip: welcome.querySelector('.tip').textContent.replace(/\s+/g, ' ').trim(),
+            homeIcon: !!welcome.querySelector('.tip svg.home-icon'),
             tipBottomGap: Math.round((innerHeight - tip.bottom) / innerHeight * 100),
             tipCentered: Math.abs(tip.left + tip.width / 2 - innerWidth / 2) < 2,
             gifWidth: Math.round(parseFloat(style.width) / innerWidth * 100),
@@ -777,10 +778,39 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the PRO
     });
     expect(layout).toEqual({
         insideSplash: true,
-        tip: 'PRO TIP: Press ESC to open the Wii pause menu',
+        tip: 'PRO TIP: Press the HOME Button to open the Wii pause menu',
+        homeIcon: true,
         tipBottomGap: 5,
         tipCentered: true,
         gifWidth: 70,
         gifTop: 10
     });
+});
+
+test('Start on the controller, or ESC on the keyboard, dismisses the welcome-back screen early, and A does not', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await boot(page);
+    expect((await splashState(page)).welcome).toBe(true);
+    await pad(page, 'a');
+    expect((await splashState(page)).welcome).toBe(true);
+    await pad(page, 'start');
+    expect((await splashState(page)).welcome).toBe(false);
+    await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
+    await expect(page.locator('.home-menu')).toBeHidden();
+});
+
+test('ESC dismisses the welcome-back screen, and the Start button from Rust does too', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await boot(page, { tauri: true });
+    expect((await splashState(page)).welcome).toBe(true);
+    await emit(page, { kind: 'press', key: 'a' });
+    expect((await splashState(page)).welcome).toBe(true);
+    await emit(page, { kind: 'press', key: 'start' });
+    expect((await splashState(page)).welcome).toBe(false);
+    await page.evaluate(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await page.reload();
+    await page.waitForFunction(() => window.Nav);
+    expect((await splashState(page)).welcome).toBe(true);
+    await page.keyboard.press('Escape');
+    expect((await splashState(page)).welcome).toBe(false);
 });

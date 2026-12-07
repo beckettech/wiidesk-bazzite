@@ -13,6 +13,7 @@ function mediaTag(src, cls, autoplay) {
 var def_config = {
     musicVol: 0.5,
     sfxVol: 0.2,
+    pointerSpeed: 1,
 }
 
 function cloneDefaults(obj) {
@@ -23,6 +24,22 @@ var userConfig = WiiDeskStorage.load('wiidesk-settings', null);
 if (!userConfig) {
     userConfig = cloneDefaults(def_config);
     WiiDeskStorage.save('wiidesk-settings', userConfig);
+}
+if (typeof userConfig.pointerSpeed !== 'number' || userConfig.pointerSpeed <= 0) {
+    userConfig.pointerSpeed = def_config.pointerSpeed;
+}
+
+function setPointerSpeed(value) {
+    userConfig.pointerSpeed = value;
+    WiiDeskStorage.save('wiidesk-settings', userConfig);
+    syncPointerSpeedButtons();
+}
+
+function syncPointerSpeedButtons() {
+    var speed = userConfig.pointerSpeed || 1;
+    document.querySelectorAll('#settingsPointerSpeed [data-speed]').forEach(function (btn) {
+        btn.classList.toggle('selected', Number(btn.dataset.speed) === speed);
+    });
 }
 
 var THEME_IMAGES = {
@@ -53,6 +70,14 @@ document.documentElement.classList.toggle('reduce-motion', !!userConfig.reduceMo
 applyTheme(localStorage.getItem('wiidesk-theme') || 'light');
 document.addEventListener('DOMContentLoaded', () => refreshThemeImages(localStorage.getItem('wiidesk-theme') || 'light'));
 
+var STOCK_CHANNELS = [
+    { id: 'disc', title: 'Disc Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' },
+    { id: 'mii', title: 'Mii Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' },
+    { id: 'photo', title: 'Photo Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' },
+    { id: 'shop', title: 'Wii Shop Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' },
+    { id: 'news', title: 'News Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock', videoformat: 'mp4' }
+];
+
 var def_channels = [
     {
         id: 'youtube',
@@ -64,7 +89,25 @@ var def_channels = [
         title: 'Web Browser',
         target: 'https://duckduckgo.com'
     }
-]
+];
+
+var PINNED_IDS = STOCK_CHANNELS.concat(def_channels).map(function (ch) { return ch.id; });
+
+function pinDefaultChannels(channels, extras) {
+    var byId = new Map();
+    STOCK_CHANNELS.concat(def_channels).concat(extras || []).concat(channels || []).forEach(function (ch) {
+        if (ch && ch.id) byId.set(ch.id, ch);
+    });
+    var pinned = PINNED_IDS.map(function (id) { return byId.get(id); }).filter(Boolean);
+    (channels || []).forEach(function (ch) {
+        if (PINNED_IDS.indexOf(ch.id) < 0) pinned.push(ch);
+    });
+    return pinned;
+}
+
+function isPinnedChannel(id) {
+    return PINNED_IDS.indexOf(id) >= 0;
+}
 
 var userChannels = WiiDeskStorage.load('wiidesk-channels', null);
 if (!userChannels) {
@@ -73,6 +116,6 @@ if (!userChannels) {
 
 function resetChannels() {
     WiiDeskStorage.save('wiidesk-hidden-imports', []);
-    WiiDeskStorage.save('wiidesk-channels', def_channels);
-    userChannels = cloneDefaults(def_channels);
+    userChannels = pinDefaultChannels([]);
+    WiiDeskStorage.save('wiidesk-channels', userChannels);
 }

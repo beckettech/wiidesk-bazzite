@@ -1444,7 +1444,11 @@ button.set-btn.focused {
 
 .cm-item { position: relative; }
 .cm-item .ch { cursor: grab; transition: transform 150ms ease; }
-.cm-item .ch.occupied.dragging { opacity: 0.35; }
+.cm-item .ch.occupied.dragging {
+    opacity: 1;
+    background: repeating-linear-gradient(135deg, #2c2c2c 0 0.7vh, #3a3a3a 0.7vh 1.4vh);
+}
+.cm-item .ch.occupied.dragging > * { opacity: 0.12; }
 .cm-item .ch.occupied.drag-over { box-shadow: inset 0 0 0 0.5vh var(--blue); }
 
 .cm-caption {
@@ -1488,6 +1492,8 @@ button.set-btn.focused {
 }
 .cm-controls button.cm-delete { background: #d9534f; color: #fff; }
 .cm-controls button.cm-edit { background: #4a90d9; color: #fff; }
+.cm-controls button.cm-move-prev,
+.cm-controls button.cm-move-next { background: #3daf4a; color: #fff; }
 .cm-controls button:disabled { opacity: 0.35; cursor: default; }
 .cm-controls button.focused { transform: scale(1.3); box-shadow: 0 0 0 0.3vh var(--blue); }
 
@@ -1505,7 +1511,28 @@ button.set-btn.focused {
 }
 .cm-add-tile.focused { background: #ffffff22; border-color: var(--blue); transform: scale(1.04); }
 .cm-add-tile .cm-plus { font-size: 5vh; line-height: 1; }
-.cm-add-tile .cm-add-label { font-size: 1.7vh; margin-top: 0.5vh; }
+
+#cmExport, #cmImport { display: none; }
+
+.pointer-speed {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 2vw;
+    z-index: 82;
+}
+.pointer-speed .set-label {
+    color: #ddd;
+    font-size: 2.4vh;
+    margin-right: 1vw;
+}
+button.set-btn.selected {
+    color: #1b8fd6;
+}
 
 .cm-modal-overlay {
     display: none;
@@ -1637,6 +1664,7 @@ html.dark-theme .ch-selection .thecontent .buttons a {
     width: 51px;
     height: 71px;
     margin: -5px 0 0 -16px;
+    transform-origin: 16px 5px;
     pointer-events: none;
     z-index: 1000;
     display: none;
@@ -1644,6 +1672,11 @@ html.dark-theme .ch-selection .thecontent .buttons a {
 
 #pointer.shown {
     display: block;
+}
+
+html.pointer-on,
+html.pointer-on * {
+    cursor: none !important;
 }
 
 html.pack #pointer {

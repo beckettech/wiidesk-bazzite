@@ -54,13 +54,20 @@
         async function importSteam() {
             if (!window.__TAURI__) return;
             try {
-                var stock = JSON.parse((await fetchText('assets/default-channels.json')) || '[]');
+                var stock = [];
+                try {
+                    stock = JSON.parse((await fetchText('assets/default-channels.json')) || '[]');
+                    if (!Array.isArray(stock)) stock = [];
+                } catch (err) {
+                    stock = [];
+                }
                 var steam = (await window.__TAURI__.core.invoke('steam_import')).map(steamChannel);
                 var hidden = WiiDeskStorage.load('wiidesk-hidden-imports', []);
                 userChannels = mergeImports(userChannels, stock.map(ch => Object.assign({ source: 'stock' }, ch)).concat(steam), hidden);
                 WiiDeskStorage.save('wiidesk-channels', userChannels);
                 cmChannels = userChannels.slice();
             } catch (err) {
+                userChannels = pinDefaultChannels(userChannels || []);
                 console.error('Import failed:', err);
             }
         }
@@ -155,8 +162,8 @@
             <div class="cm-wrap">
                 <h1 class="cm-title">Manage Channels</h1>
                 <p class="cm-hint">
-                    <strong>Drag</strong> a channel to move it, or use the arrows. Choose <strong>&#9998;</strong> to edit one, or <strong>&times;</strong> to remove it.
-                    Choose the dashed tile to add a channel.
+                    <strong>Drag</strong> a channel to move it, or use the arrows. Click the blue wrench to edit one, or the red <strong>&times;</strong> to remove it.
+                    Click the dashed tile to add a new channel and pick its looks.
                 </p>
                 <div class="cm-grid ch-c" id="cmGrid"></div>
             </div>
@@ -176,6 +183,12 @@
             <div class="test-settings-buttons" id="settingsThemesSubmenu" style="display:none;">
                 <button class="set-btn" onclick="applyTheme('light'); playSFX('button-select.mp3', userConfig.sfxVol);">Light</button>
                 <button class="set-btn" onclick="applyTheme('dark'); playSFX('button-select.mp3', userConfig.sfxVol);">Dark</button>
+            </div>
+            <div class="pointer-speed" id="settingsPointerSpeed">
+                <span class="set-label">Pointer Speed</span>
+                <button class="set-btn" data-speed="0.6" onclick="setPointerSpeed(0.6); playSFX('button-select.mp3', userConfig.sfxVol);">Slow</button>
+                <button class="set-btn" data-speed="1" onclick="setPointerSpeed(1); playSFX('button-select.mp3', userConfig.sfxVol);">Normal</button>
+                <button class="set-btn" data-speed="1.6" onclick="setPointerSpeed(1.6); playSFX('button-select.mp3', userConfig.sfxVol);">Fast</button>
             </div>
             <div class="bottombar">
                 <a class="alt-btn" id="settingsViewBack">Back</a>
@@ -386,6 +399,7 @@
         function showSettingsView(id) {
             document.querySelectorAll('.settings > .settings-content').forEach(el => el.style.display = 'none');
             document.getElementById(id).style.display = 'block';
+            if (id === 'settingsView') syncPointerSpeedButtons();
         }
 
         var cmChannels = userChannels.slice();
@@ -406,6 +420,7 @@
         function cmPersist() {
             var previousChannels = userChannels;
             try {
+                cmChannels = pinDefaultChannels(cmChannels);
                 var ok = WiiDeskStorage.save('wiidesk-channels', cmChannels);
                 if (!ok) throw new Error('WiiDeskStorage.save returned false');
                 var kept = new Set(cmChannels.map(ch => ch.id));
@@ -471,9 +486,10 @@
                 var item = document.createElement('div');
                 item.className = 'cm-item';
 
+                var pinned = isPinnedChannel(ch.id);
                 var tile = document.createElement('div');
-                tile.className = 'ch occupied';
-                tile.draggable = true;
+                tile.className = 'ch occupied' + (pinned ? ' pinned' : '');
+                tile.draggable = !pinned;
                 tile.dataset.id = ch.id;
                 tile.dataset.index = i;
                 tile.innerHTML = channelArtHtml(ch);
@@ -481,10 +497,10 @@
                 var controls = document.createElement('div');
                 controls.className = 'cm-controls';
                 controls.innerHTML = `
-                    <button class="cm-move-prev" ${i === 0 ? 'disabled' : ''} title="Move earlier">&#8249;</button>
+                    <button class="cm-move-prev" ${pinned || i === 0 ? 'disabled' : ''} title="Move earlier">&#8249;</button>
                     <button class="cm-edit" title="Edit">&#9998;</button>
-                    <button class="cm-delete" title="Remove">&times;</button>
-                    <button class="cm-move-next" ${i === cmChannels.length - 1 ? 'disabled' : ''} title="Move later">&#8250;</button>
+                    <button class="cm-delete" ${pinned ? 'disabled' : ''} title="Remove">&times;</button>
+                    <button class="cm-move-next" ${pinned || i === cmChannels.length - 1 ? 'disabled' : ''} title="Move later">&#8250;</button>
                 `;
 
                 var caption = document.createElement('div');
@@ -500,7 +516,7 @@
             var addTile = document.createElement('div');
             addTile.className = 'cm-add-tile';
             addTile.dataset.nav = '';
-            addTile.innerHTML = '<span class="cm-plus">+</span><span class="cm-add-label">Add Channel</span>';
+            addTile.innerHTML = '<span class="cm-plus">+</span>';
             addTile.addEventListener('click', cmOpenAddModal);
             grid.appendChild(addTile);
 
@@ -526,6 +542,10 @@
 
         function cmRemoveChannelAt(index) {
             var ch = cmChannels[index];
+            if (isPinnedChannel(ch.id)) {
+                cmToast('This channel stays on the menu');
+                return;
+            }
             cmConfirm(`Remove "${ch.title}"?`, () => {
                 cmChannels.splice(index, 1);
                 cmPersist();

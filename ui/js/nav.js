@@ -2,7 +2,7 @@ var Nav = (function () {
     var LAYERS = ['.returndialog', '.home-menu', '#wiiDialogOverlay', '#cmModalOverlay', '.ch-selection',
         '#channelManagerView', '#settingsView', '#wiiMainView', '.msgboard'];
     var MAIN_TARGETS = '.grid .ch, .prev, .next, .wii-btn, .diary-btn';
-    var LAYER_TARGETS = '[data-nav], a, button';
+    var LAYER_TARGETS = '[data-nav], a, button, input, textarea, select, .cm-launch-type label';
     var DOCK = '.wii-btn, .diary-btn';
     var PER_PAGE = 12;
     var COLS = 4;
@@ -11,7 +11,7 @@ var Nav = (function () {
     var mainFocus = null;
     var lastCell = 0;
     var labelTimer = null;
-    var pointer = { x: 0, y: 0, shown: false };
+    var pointer = { x: 0, y: 0, shown: false, pressing: false };
 
     function shown(el) {
         return !!el && el.getClientRects().length > 0;
@@ -69,6 +69,10 @@ var Nav = (function () {
             }
         }
         if (!opts.fromPointer) snapPointer(el);
+        if (el.matches('input, textarea, select')) el.focus();
+        else if (document.activeElement && document.activeElement.matches('input, textarea, select')) {
+            document.activeElement.blur();
+        }
     }
 
     function sync() {
@@ -154,8 +158,44 @@ var Nav = (function () {
 
     function drawPointer() {
         var el = document.getElementById('pointer');
-        el.classList.add('shown');
-        el.style.transform = 'translate(' + pointer.x + 'px, ' + pointer.y + 'px)';
+        document.documentElement.classList.add('pointer-on');
+        el.classList.toggle('shown', true);
+        el.classList.toggle('pressing', !!pointer.pressing);
+        var scale = pointer.pressing ? 0.9 : 1;
+        el.style.transform = 'translate(' + pointer.x + 'px, ' + pointer.y + 'px) scale(' + scale + ')';
+    }
+
+    function setPointerPressed(down) {
+        if (!pointer.shown || pointer.pressing === !!down) return;
+        pointer.pressing = !!down;
+        drawPointer();
+    }
+
+    function magnetPointer() {
+        if (!pointer.shown) return;
+        var root = layer();
+        var list = root
+            ? targets(root)
+            : Array.from(document.querySelectorAll('.grid .ch.occupied, .wii-btn, .diary-btn')).filter(shown);
+        var best = null;
+        var bestD = Infinity;
+        list.forEach(function (el) {
+            var r = el.getBoundingClientRect();
+            var cx = r.left + r.width / 2;
+            var cy = r.top + r.height / 2;
+            var d = Math.hypot(cx - pointer.x, cy - pointer.y);
+            var reach = Math.max(r.width, r.height) * 0.55;
+            if (d < reach && d < bestD) {
+                bestD = d;
+                best = { cx: cx, cy: cy, reach: reach };
+            }
+        });
+        if (!best || bestD < 4) return;
+        var pull = (1 - bestD / best.reach) * 0.18;
+        pointer.x += (best.cx - pointer.x) * pull;
+        pointer.y += (best.cy - pointer.y) * pull;
+        drawPointer();
+        focus(pointerTarget(), { fromPointer: true });
     }
 
     function snapPointer(el) {
@@ -172,14 +212,29 @@ var Nav = (function () {
             pointer.x = innerWidth / 2;
             pointer.y = innerHeight / 2;
         }
-        pointer.x = Math.min(innerWidth - 1, Math.max(0, pointer.x + dx * innerWidth));
-        pointer.y = Math.min(innerHeight - 1, Math.max(0, pointer.y + dy * innerWidth));
+        var speed = userConfig.pointerSpeed || 1;
+        pointer.x = Math.min(innerWidth - 1, Math.max(0, pointer.x + dx * speed * innerWidth));
+        pointer.y = Math.min(innerHeight - 1, Math.max(0, pointer.y + dy * speed * innerWidth));
         drawPointer();
         focus(pointerTarget(), { fromPointer: true });
+        var step = Math.hypot(dx, dy);
+        if (step > 0.0005 && step < 0.05) magnetPointer();
+    }
+
+    function pokePress() {
+        if (!pointer.shown) return;
+        pointer.pressing = true;
+        drawPointer();
+        clearTimeout(pointer.pressTimer);
+        pointer.pressTimer = setTimeout(function () {
+            pointer.pressing = false;
+            drawPointer();
+        }, 120);
     }
 
     function activate() {
         var el = pointerTarget() || focused;
+        pokePress();
         if (!el) return;
         focus(el, { fromPointer: true });
         (el.querySelector('.onhover') || el).click();
@@ -269,6 +324,7 @@ var Nav = (function () {
                 if (down && !pad.down[i]) handle({ kind: 'press', key: PAD_BUTTONS[i] });
                 pad.down[i] = down;
             });
+            setPointerPressed(!!(gp.buttons[0] && gp.buttons[0].pressed));
 
             pad.stick = stickDir(gp.axes[0] || 0, gp.axes[1] || 0, pad.stick);
             var dpad = Object.keys(PAD_DIRS).find(i => gp.buttons[i] && gp.buttons[i].pressed);
@@ -288,9 +344,10 @@ var Nav = (function () {
             var ry = gp.axes[3] || 0;
             var magnitude = Math.hypot(rx, ry);
             var dt = Math.min(0.1, (now - pad.last) / 1000);
-            if (magnitude >= 0.15 && pad.last) {
-                var tilt = Math.min(1, (magnitude - 0.15) / 0.85);
-                var distance = tilt * tilt * 1.2 * dt;
+            if (magnitude >= 0.12 && pad.last) {
+                var tilt = Math.min(1, (magnitude - 0.12) / 0.88);
+                var speed = userConfig.pointerSpeed || 1;
+                var distance = tilt * tilt * 1.2 * speed * dt;
                 handle({ kind: 'pointer', dx: rx / magnitude * distance, dy: ry / magnitude * distance });
             }
         }

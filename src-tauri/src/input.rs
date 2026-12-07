@@ -10,7 +10,7 @@ const REPEAT_DELAY: Duration = Duration::from_millis(400);
 const REPEAT_RATE: Duration = Duration::from_millis(120);
 const STICK_ON: f32 = 0.5;
 const STICK_OFF: f32 = 0.3;
-const POINTER_DEADZONE: f32 = 0.15;
+const POINTER_DEADZONE: f32 = 0.12;
 const POINTER_SCREENS_PER_SEC: f32 = 1.2;
 const VALVE_VENDOR: u16 = 0x28de;
 

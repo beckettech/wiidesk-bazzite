@@ -36,7 +36,12 @@ function channelArtHtml(channel) {
             img.setAttribute('onerror', 'artFallback(this)');
         }
     } else {
-        art.appendChild(initialTile(channel.title));
+        art.innerHTML = mediaTag('channelart/' + channel.id + '.png', 'custom-art-icon');
+        var img = art.querySelector('img');
+        if (img) {
+            img.alt = channel.title || '';
+            img.setAttribute('onerror', 'artFallback(this)');
+        }
     }
     return art.outerHTML;
 }
@@ -55,8 +60,8 @@ function mergeImports(channels, imported, hidden) {
             return Object.assign({}, ch, { target: latest.target, steamArt: latest.steamArt, steamHero: latest.steamHero, loopSrc: latest.loopSrc });
         });
     var known = new Set(merged.map(ch => ch.id));
-    var added = imported.filter(ch => !known.has(ch.id) && hidden.indexOf(ch.id) < 0);
-    return added.filter(ch => ch.source === 'stock').concat(merged, added.filter(ch => ch.source !== 'stock'));
+    var added = imported.filter(ch => !known.has(ch.id) && (isPinnedChannel(ch.id) || hidden.indexOf(ch.id) < 0));
+    return pinDefaultChannels(added.filter(ch => ch.source === 'stock').concat(merged, added.filter(ch => ch.source !== 'stock')), imported);
 }
 
 function makeChannel(channeljson) {

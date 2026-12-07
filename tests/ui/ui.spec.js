@@ -65,6 +65,14 @@ async function pad(page, name) {
 
 const emit = (page, payload) => page.evaluate(p => window.__emit(p), payload);
 
+const DEFAULT_TITLES = ['Disc Channel', 'Mii Channel', 'Photo Channel', 'Wii Shop Channel', 'News Channel', 'YouTube', 'Web Browser'];
+
+const focusTitle = (page, title) => page.evaluate(title => {
+    const el = Array.from(document.querySelectorAll('.grid .ch.occupied'))
+        .find(ch => (ch.querySelector('.tag') || {}).textContent === title);
+    el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: 1, movementY: 0 }));
+}, title);
+
 const focusedIndex = page => page.evaluate(() => Array.from(document.querySelectorAll('.grid .ch')).indexOf(Nav.focused()));
 const focusedClass = page => page.evaluate(() => Nav.focused().className);
 const played = (page, file) => page.evaluate(f => window.__played.filter(s => s === f).length, file);
@@ -171,8 +179,8 @@ test('A on the Wii dock button opens settings and B backs out to the dock', asyn
 
 test('A opens the Start banner, A on Start launches through Rust, and the id stays 64-bit', async ({ page }) => {
     await boot(page, { tauri: true });
-    await emit(page, { kind: 'move', dir: 'down' });
-    expect(await focusedIndex(page)).toBe(4);
+    await focusTitle(page, 'Game Streaming');
+    expect(await page.locator('.grid .ch.focused .tag').textContent()).toBe('Game Streaming');
     await emit(page, { kind: 'press', key: 'a' });
     await expect(page.locator('.ch-selection')).toBeVisible();
     await expect(page.locator('#previewTitle')).toHaveText('Game Streaming');
@@ -287,9 +295,10 @@ test('a D-pad move snaps the pointer onto the newly focused tile', async ({ page
 
 test('A with the pointer over empty space activates the D-pad focus', async ({ page }) => {
     await boot(page, { tauri: true });
+    await focusTitle(page, 'Kart Racer');
     await emit(page, { kind: 'pointer', dx: -0.5, dy: -0.5 });
     expect(await page.evaluate(() => Nav.pointer())).toMatchObject({ x: 0, y: 0 });
-    expect(await focusedIndex(page)).toBe(0);
+    expect(await page.locator('.grid .ch.focused .tag').textContent()).toBe('Kart Racer');
     await emit(page, { kind: 'press', key: 'a' });
     await expect(page.locator('#previewTitle')).toHaveText('Kart Racer');
 });
@@ -375,18 +384,23 @@ const tileTitles = page => page.evaluate(() => Array.from(document.querySelector
 
 test('imported Steam games follow the manual channels and show art or a clean fallback tile', async ({ page }) => {
     await boot(page, { tauri: true, channels: CHANNELS.slice(0, 2), imported: IMPORTED });
-    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 5);
-    expect(await tileTitles(page)).toEqual(['Kart Racer', 'Block Builder', 'Heroic', 'Portal 2', 'Portal']);
-    await expect(page.locator('.grid .ch.occupied').nth(2).locator('img.custom-art-icon')).toHaveAttribute('src', ART);
-    await expect(page.locator('.grid .ch.occupied').nth(3).locator('.custom-art-initial')).toHaveText('P');
-    await expect(page.locator('.grid .ch.occupied').nth(4).locator('.custom-art-initial')).toHaveText('P');
-    expect(await page.locator('.grid .ch.occupied img').count()).toBe(1);
-    expect((await stored(page)).map(ch => ch.id)).toEqual(['game-0', 'game-1', 'shortcut-4086832152', 'steam-620', 'steam-400']);
+    const titles = DEFAULT_TITLES.concat(['Kart Racer', 'Block Builder', 'Heroic', 'Portal 2', 'Portal']);
+    await page.waitForFunction(n => document.querySelectorAll('.grid .ch.occupied').length === n, titles.length);
+    expect(await tileTitles(page)).toEqual(titles);
+    await expect(page.locator('.grid .ch.occupied').nth(9).locator('img.custom-art-icon')).toHaveAttribute('src', ART);
+    await expect(page.locator('.grid .ch.occupied').nth(10).locator('.custom-art-initial')).toHaveText('P');
+    await expect(page.locator('.grid .ch.occupied').nth(11).locator('.custom-art-initial')).toHaveText('P');
+    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied img.custom-art-icon').length === 1);
+    expect((await stored(page)).map(ch => ch.id)).toEqual([
+        'disc', 'mii', 'photo', 'shop', 'news', 'youtube', 'browser',
+        'game-0', 'game-1', 'shortcut-4086832152', 'steam-620', 'steam-400'
+    ]);
 });
 
 test('an imported shortcut launches with its full 64-bit id', async ({ page }) => {
     await boot(page, { tauri: true, channels: [], imported: IMPORTED });
-    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
+    await page.waitForFunction(n => document.querySelectorAll('.grid .ch.occupied').length === n, DEFAULT_TITLES.length + 3);
+    await focusTitle(page, 'Heroic');
     await emit(page, { kind: 'press', key: 'a' });
     await emit(page, { kind: 'press', key: 'a' });
     expect(await page.evaluate(() => window.__invoked)).toEqual([['launch', { target: 'steam://rungameid/17552810437114855424' }]]);
@@ -400,29 +414,33 @@ test('a reimport keeps manual order, refreshes art, drops uninstalled games and 
         { id: 'steam-620', title: 'My Portal Name', target: 'steam://rungameid/620', source: 'steam' }
     ];
     await boot(page, { tauri: true, channels: saved, imported: IMPORTED, hidden: ['shortcut-4086832152'] });
-    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
-    expect(await tileTitles(page)).toEqual(['Portal', 'Kart Racer', 'My Portal Name']);
+    await page.waitForFunction(n => document.querySelectorAll('.grid .ch.occupied').length === n, DEFAULT_TITLES.length + 3);
+    expect(await tileTitles(page)).toEqual(DEFAULT_TITLES.concat(['Portal', 'Kart Racer', 'My Portal Name']));
     expect((await stored(page)).find(ch => ch.id === 'steam-620').steamArt).toBe('steam-art/missing/header.jpg');
 });
 
 test('removing an imported channel hides it from later imports, and a reset brings it back', async ({ page }) => {
     await boot(page, { tauri: true, channels: [], imported: IMPORTED });
-    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
+    await page.waitForFunction(n => document.querySelectorAll('.grid .ch.occupied').length === n, DEFAULT_TITLES.length + 3);
     await page.evaluate(() => {
-        cmChannels = userChannels.slice(1);
+        cmChannels = userChannels.filter(ch => ch.id !== 'shortcut-4086832152');
         cmPersist();
     });
     expect(await page.evaluate(() => WiiDeskStorage.load('wiidesk-hidden-imports', []))).toEqual(['shortcut-4086832152']);
     await page.evaluate(async () => {
         userChannels = mergeImports(userChannels, window.__imported.map(steamChannel), WiiDeskStorage.load('wiidesk-hidden-imports', []));
+        renderMainMenuGrid();
     });
-    expect(await tileTitles(page)).toEqual(['Portal 2', 'Portal']);
+    expect(await tileTitles(page)).toEqual(DEFAULT_TITLES.concat(['Portal 2', 'Portal']));
     await page.evaluate(async () => {
         resetChannels();
         await importSteam();
         renderMainMenuGrid();
     });
-    expect(await tileTitles(page)).toEqual(['YouTube', 'Web Browser', 'Heroic', 'Portal 2', 'Portal']);
+    expect(await tileTitles(page)).toEqual([
+        'Disc Channel', 'Mii Channel', 'Photo Channel', 'Wii Shop Channel', 'News Channel',
+        'YouTube', 'Web Browser', 'Heroic', 'Portal 2', 'Portal'
+    ]);
 });
 
 test('without the app nothing is imported and the saved channels stay as they are', async ({ page }) => {
@@ -509,14 +527,52 @@ const STOCK = [
     { id: 'mii', title: 'Mii Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' }
 ];
 
-test('stock channels from the pack go first, draw their own art page, and stay removed once removed', async ({ page }) => {
+test('stock channels from the pack go first, draw their own art page, and stay even if hidden', async ({ page }) => {
     await boot(page, { channels: CHANNELS.slice(0, 2) });
+    const pinned = ['disc', 'mii', 'photo', 'shop', 'news', 'youtube', 'browser', 'game-0', 'game-1'];
     const merged = await page.evaluate(stock => mergeImports(userChannels, stock, []).map(ch => ch.id), STOCK);
-    expect(merged).toEqual(['disc', 'mii', 'game-0', 'game-1']);
+    expect(merged).toEqual(pinned);
     const hidden = await page.evaluate(stock => mergeImports(userChannels, stock, ['mii']).map(ch => ch.id), STOCK);
-    expect(hidden).toEqual(['disc', 'game-0', 'game-1']);
+    expect(hidden).toEqual(pinned);
     const html = await page.evaluate(stock => channelArtHtml(stock[0]), STOCK);
     expect(html).toBe('<iframe src="channelart/disc/channel.html" tabindex="-1"></iframe>');
+});
+
+test('youtube and browser tiles use pack channel art and fall back to a letter if the file is missing', async ({ page }) => {
+    await boot(page, { channels: [{ id: 'youtube', title: 'YouTube', target: 'https://www.youtube.com/tv' }] });
+    const html = await page.evaluate(() => channelArtHtml({ id: 'youtube', title: 'YouTube' }));
+    expect(html).toContain('channelart/youtube.png');
+    expect(html).toContain('artFallback(this)');
+    const letter = await page.evaluate(() => channelArtHtml({ id: 'no-such-channel', title: 'Zelda' }));
+    expect(letter).toContain('channelart/no-such-channel.png');
+    await page.evaluate(() => {
+        const img = document.createElement('img');
+        img.alt = 'Zelda';
+        document.body.appendChild(img);
+        artFallback(img);
+    });
+    await expect(page.locator('body > .custom-art-initial')).toHaveText('Z');
+});
+
+test('reset and the channel manager keep the stock set in its upstream slots', async ({ page }) => {
+    await boot(page, { channels: CHANNELS.slice(0, 1) });
+    const afterReset = await page.evaluate(() => {
+        resetChannels();
+        return userChannels.map(ch => ch.id);
+    });
+    expect(afterReset).toEqual(['disc', 'mii', 'photo', 'shop', 'news', 'youtube', 'browser']);
+    const afterManager = await page.evaluate(() => {
+        cmChannels = [{ id: 'youtube', title: 'YouTube', target: 'https://www.youtube.com/tv' }].concat(userChannels);
+        cmPersist();
+        return userChannels.map(ch => ch.id);
+    });
+    expect(afterManager).toEqual(['disc', 'mii', 'photo', 'shop', 'news', 'youtube', 'browser']);
+    const blocked = await page.evaluate(() => {
+        cmChannels = userChannels.slice();
+        cmRemoveChannelAt(0);
+        return userChannels[0].id;
+    });
+    expect(blocked).toBe('disc');
 });
 
 test('the pointer over an empty slot, even one on the next page, changes neither focus nor page', async ({ page }) => {

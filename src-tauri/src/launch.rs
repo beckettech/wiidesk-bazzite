@@ -4,6 +4,10 @@ use tauri::{AppHandle, Url};
 
 pub const RUN_GAME: &str = "steam://rungameid/";
 
+// The living-room "YouTube" non-Steam shortcut, which runs /usr/local/bin/youtube-tv.
+// why: docs/adr/0005-youtube-tv-brave.md
+pub const YOUTUBE_TV_SHORTCUT: u64 = 15_348_856_846_869_856_256;
+
 #[derive(Debug, PartialEq)]
 pub enum Target {
     Steam(u64),
@@ -27,6 +31,11 @@ pub fn parse(target: &str) -> Result<Target, String> {
     Ok(Target::Web(url))
 }
 
+pub fn is_youtube_tv(url: &Url) -> bool {
+    matches!(url.host_str(), Some("www.youtube.com") | Some("youtube.com"))
+        && (url.path() == "/tv" || url.path().starts_with("/tv/"))
+}
+
 fn run(command: &mut Command) -> Result<(), String> {
     let status = command.status().map_err(|err| format!("could not start {command:?}: {err}"))?;
     status.success().then_some(()).ok_or_else(|| format!("{command:?} failed: {status}"))
@@ -40,6 +49,13 @@ pub async fn launch(app: AppHandle, target: String) -> Result<(), String> {
             run(Command::new("systemd-run")
                 .args(["--user", "--collect", "--quiet", "--on-active=2", "steam"])
                 .arg(format!("{RUN_GAME}{id}")))?;
+            app.exit(0);
+        }
+        Target::Web(url) if is_youtube_tv(&url) => {
+            // why: docs/adr/0005-youtube-tv-brave.md
+            run(Command::new("systemd-run")
+                .args(["--user", "--collect", "--quiet", "--on-active=2", "steam"])
+                .arg(format!("{RUN_GAME}{YOUTUBE_TV_SHORTCUT}")))?;
             app.exit(0);
         }
         Target::Web(url) => run(Command::new("steam").arg(format!("steam://openurl/{url}")))?,
@@ -87,6 +103,18 @@ mod tests {
             parse("https://www.youtube.com/tv"),
             Ok(Target::Web(Url::parse("https://www.youtube.com/tv").unwrap()))
         );
+    }
+
+    #[test]
+    fn youtube_tv_links_are_the_couch_shortcut_and_other_sites_are_not() {
+        let tv = |s: &str| is_youtube_tv(&Url::parse(s).unwrap());
+        assert!(tv("https://www.youtube.com/tv"));
+        assert!(tv("https://youtube.com/tv"));
+        assert!(tv("https://www.youtube.com/tv/"));
+        assert!(!tv("https://www.youtube.com/"));
+        assert!(!tv("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(!tv("https://duckduckgo.com"));
+        assert_eq!(YOUTUBE_TV_SHORTCUT, 15_348_856_846_869_856_256);
     }
 
     #[test]

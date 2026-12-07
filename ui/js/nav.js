@@ -31,7 +31,7 @@ var Nav = (function () {
 
     function navTarget(el, root) {
         var target = el && el.closest(root ? LAYER_TARGETS : MAIN_TARGETS);
-        if (!target || !shown(target)) return null;
+        if (!target || !shown(target) || target.classList.contains('blank')) return null;
         var inLayer = root ? root.contains(target) : !target.closest(LAYERS.join(','));
         return inLayer ? target : null;
     }
@@ -48,9 +48,11 @@ var Nav = (function () {
     function focus(el, opts) {
         opts = opts || {};
         if (!el || el === focused) return;
-        if (focused) focused.classList.remove('focused');
+        var previous = focused;
+        if (previous) previous.classList.remove('focused');
         focused = el;
         el.classList.add('focused');
+        Motion.focus(previous, el);
 
         var index = cells().indexOf(el);
         if (index >= 0) {
@@ -202,6 +204,10 @@ var Nav = (function () {
     };
 
     function handle(event) {
+        if (window.splashRelease) {
+            if (event.kind === 'press') window.splashRelease();
+            return;
+        }
         sync();
         if (event.kind === 'move') move(event.dir);
         else if (event.kind === 'pointer') movePointer(event.dx, event.dy);
@@ -226,6 +232,10 @@ var Nav = (function () {
         e.preventDefault();
         if (!e.repeat || event.kind === 'move') handle(event);
     });
+
+    document.addEventListener('click', function () {
+        if (window.splashRelease) window.splashRelease();
+    }, true);
 
     document.addEventListener('mousemove', function (e) {
         if (!e.movementX && !e.movementY) return;

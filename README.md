@@ -2,7 +2,7 @@
 
 A Wii-style channel menu for Bazzite in Steam Game Mode. It is a Linux fork of [WiiDesk](https://github.com/WiiDesk/WiiDesk), which comes from [Onliine](https://github.com/jerosajose/onliine) by JerosGamer89. The web UI runs in a Tauri 2 shell, and controller input is read in Rust.
 
-Status: milestones M0 to M2 (menu, sound, controller navigation, launch bridge, Steam import with grid art). Boot integration and packaging come later.
+Status: milestones M0 to M3 (menu on WiiDesk's own CSS, sound, controller navigation, launch bridge, Steam import with grid art, animated loops). Boot integration and packaging come later.
 
 ## Controls
 
@@ -37,16 +37,24 @@ Tile art comes from `userdata/<account>/config/grid/` (`<id>.png`, `<id>_hero.pn
 
 ## Nintendo look (local only)
 
-This repository ships no Nintendo sounds, music, fonts, logos, or channel art. It has neutral CSS chrome and original placeholder tones. If you own a copy of those files, put them under:
+The layout, CSS and markup are WiiDesk's own (AGPL, see NOTICE). The repository ships none of the Nintendo sounds, music, fonts, logos, channel art or text, so without the pack the images are missing and the menu looks plain. Put your copy under:
 
 ```
 ~/.local/share/wiidesk-bazzite/pack/
-  audio/   bg-music.mp3, startup.mp3, button-hover.mp3, ...
-  fonts/   the font files named in ui/css/style.css (@font-face rules)
-  assets/  bg-pattern.png, bottom-bg.png, bottom-title.png, wii-logo.svg, ...
+  assets/       images and SVGs under the names ui/css/style.css uses (bg-pattern.png, cursor.png, ...)
+                splash.html          the health and safety screen markup
+                default-channels.json the stock channels (disc, mii, photo, shop, news)
+  audio/        bg-music.mp3, startup.mp3, button-hover.mp3, ...
+  fonts/        the files named in the @font-face rules
+  channelart/   <id>/channel.html and images for each stock channel
+  loops/        <rungameid>.webm | .mp4 | .webp | .gif, an animated loop for that game
 ```
 
-A file in the pack replaces the bundled one with the same path. Nothing in that folder is read from or written to this repository.
+A file in the pack replaces the bundled one with the same path. Nothing in that folder is read from or written to this repository. See [ADR 0004](docs/adr/0004-upstream-skin-with-local-pack.md).
+
+### Motion
+
+The focused tile plays its loop if the pack has one for that game's id. Otherwise a slow pan and zoom runs over the game's Steam hero image. Turn it off with the system reduced-motion setting or `reduceMotion` in the settings.
 
 ## Build
 

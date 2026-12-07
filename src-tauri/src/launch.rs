@@ -2,7 +2,7 @@ use std::process::Command;
 
 use tauri::{AppHandle, Url};
 
-const RUN_GAME: &str = "steam://rungameid/";
+pub const RUN_GAME: &str = "steam://rungameid/";
 
 #[derive(Debug, PartialEq)]
 pub enum Target {

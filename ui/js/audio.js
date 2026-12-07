@@ -2,15 +2,18 @@ var bgMusicAudio = new Audio();
 bgMusicAudio.loop = true;
 bgMusicAudio.volume = userConfig ? userConfig.musicVol : 0.5;
 
-var soundUrls = {};
+var mediaUrls = {};
 
-function soundUrl(name) {
-    var path = 'audio/' + name;
+function blobUrl(path) {
     // why: docs/adr/0002-sound-through-blob-urls.md
     if (!window.__TAURI__) return Promise.resolve(path);
-    return soundUrls[name] = soundUrls[name] || fetch(path)
+    return mediaUrls[path] = mediaUrls[path] || fetch(path)
         .then(r => r.ok ? r.blob() : Promise.reject(new Error(path + ': ' + r.status)))
         .then(blob => URL.createObjectURL(blob));
+}
+
+function soundUrl(name) {
+    return blobUrl('audio/' + name);
 }
 
 function bgMusicToggle(forceToggle) {

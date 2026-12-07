@@ -10,9 +10,14 @@ function formatTime(date) {
     return `${hours % 12 || 12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
+function clockHtml(date) {
+    var parts = formatTime(date).split(' ');
+    return `${parts[0]}<small> ${parts[1]}</small>`;
+}
+
 function showDateTime() {
     var date = new Date();
-    document.getElementById("hour").innerText = formatTime(date);
+    document.getElementById("hour").innerHTML = clockHtml(date);
     document.getElementById("date").innerText = formatDate(date);
     document.getElementById("date2").innerText = formatDate(date);
 }
@@ -30,6 +35,38 @@ function rm2() {
     playSFX('returntomenu.mp3', userConfig.sfxVol);
     setTimeout(() => {document.body.classList.add("fadeOut");}, 1000);
     setTimeout(() => location.reload(), 1500);
+}
+
+function detectPack() {
+    var probe = new Image();
+    probe.onload = () => document.documentElement.classList.add('pack');
+    probe.src = 'assets/cursor.png';
+}
+
+function fetchText(path) {
+    return fetch(path)
+        .then(r => (r.ok ? r.text() : ''))
+        .catch(() => '');
+}
+
+function splashGate() {
+    return fetchText('assets/splash.html').then(markup => {
+        var splash = document.querySelector('.splash');
+        if (!markup || !splash) return false;
+        splash.innerHTML = markup;
+        splash.classList.remove('disabled');
+        return new Promise(done => {
+            window.splashRelease = () => {
+                window.splashRelease = null;
+                playSFX('button-select.mp3', userConfig.sfxVol);
+                splash.style.opacity = '0';
+                setTimeout(() => {
+                    splash.classList.add('disabled');
+                    done(true);
+                }, 3000);
+            };
+        });
+    });
 }
 
 function startup() {

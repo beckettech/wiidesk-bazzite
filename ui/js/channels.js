@@ -14,10 +14,21 @@ function artFallback(img) {
 }
 
 function channelArtHtml(channel) {
+    if (channel.channelart) {
+        return '<iframe src="' + channel.channelart + channel.id + '/channel.html" tabindex="-1"></iframe>';
+    }
     var icon = channelIcon(channel);
     var art = document.createElement('div');
     art.className = 'custom-art';
-    if (icon) {
+    if (channel.loopSrc && isVideoSrc(channel.loopSrc)) {
+        var video = document.createElement('video');
+        video.className = 'custom-art-icon';
+        ['muted', 'loop', 'playsinline'].forEach(name => video.setAttribute(name, ''));
+        video.setAttribute('preload', 'metadata');
+        video.dataset.loop = channel.loopSrc;
+        art.appendChild(video);
+    } else if (channel.loopSrc || icon) {
+        icon = channel.loopSrc || icon;
         art.innerHTML = mediaTag(icon, 'custom-art-icon');
         var img = art.querySelector('img');
         if (img) {
@@ -30,20 +41,22 @@ function channelArtHtml(channel) {
     return art.outerHTML;
 }
 
-function mergeSteamImport(channels, imported, hidden) {
+function steamChannel(entry) {
+    return { id: entry.id, title: entry.title, target: entry.target, source: 'steam', steamArt: entry.art || undefined, steamHero: entry.hero || undefined, loopSrc: entry.loop || undefined };
+}
+
+function mergeImports(channels, imported, hidden) {
     var fresh = new Map(imported.map(ch => [ch.id, ch]));
     var merged = channels
-        .filter(ch => ch.source !== 'steam' || fresh.has(ch.id))
+        .filter(ch => !ch.source || fresh.has(ch.id))
         .map(ch => {
             var latest = fresh.get(ch.id);
-            if (ch.source !== 'steam' || !latest) return ch;
-            return Object.assign({}, ch, { target: latest.target, steamArt: latest.art || undefined });
+            if (!ch.source || !latest) return ch;
+            return Object.assign({}, ch, { target: latest.target, steamArt: latest.steamArt, steamHero: latest.steamHero, loopSrc: latest.loopSrc });
         });
     var known = new Set(merged.map(ch => ch.id));
-    imported
-        .filter(ch => !known.has(ch.id) && hidden.indexOf(ch.id) < 0)
-        .forEach(ch => merged.push({ id: ch.id, title: ch.title, target: ch.target, source: 'steam', steamArt: ch.art || undefined }));
-    return merged;
+    var added = imported.filter(ch => !known.has(ch.id) && hidden.indexOf(ch.id) < 0);
+    return added.filter(ch => ch.source === 'stock').concat(merged, added.filter(ch => ch.source !== 'stock'));
 }
 
 function makeChannel(channeljson) {

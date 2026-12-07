@@ -2,6 +2,8 @@ mod input;
 mod launch;
 mod pack;
 mod steam;
+#[cfg(test)]
+mod testutil;
 mod vdf;
 
 fn main() {

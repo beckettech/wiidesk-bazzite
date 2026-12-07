@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager};
 use crate::steam;
 
 
-const PACK_DIRS: [&str; 3] = ["assets", "audio", "fonts"];
+const LOOP_EXTENSIONS: [&str; 4] = ["webm", "mp4", "webp", "gif"];
+const PACK_DIRS: [&str; 5] = ["assets", "audio", "fonts", "loops", "channelart"];
 
 pub fn dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().data_dir().ok().map(|data| data.join("wiidesk-bazzite").join("pack"))
@@ -23,6 +24,13 @@ pub fn pack_path(pack: &Path, request_path: &str) -> Option<PathBuf> {
     let in_pack_dir = PACK_DIRS.iter().any(|dir| first == Component::Normal(dir.as_ref()));
     let plain = relative.components().all(|c| matches!(c, Component::Normal(_)));
     (in_pack_dir && plain && components.next().is_some()).then(|| pack.join(relative))
+}
+
+pub fn loop_url(pack: &Path, game_id: u64) -> Option<String> {
+    LOOP_EXTENSIONS
+        .iter()
+        .map(|ext| format!("loops/{game_id}.{ext}"))
+        .find(|relative| pack.join(relative).is_file())
 }
 
 pub fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
@@ -60,6 +68,7 @@ fn bundled(app: &AppHandle, path: &str) -> Option<(Vec<u8>, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::Tree;
 
     #[test]
     fn maps_pack_dirs_into_the_pack() {
@@ -69,6 +78,27 @@ mod tests {
             Some(pack.join("fonts/FOT-Rodin Pro B.otf"))
         );
         assert_eq!(pack_path(pack, "audio/bg-music.mp3"), Some(pack.join("audio/bg-music.mp3")));
+    }
+
+    #[test]
+    fn loops_are_found_by_game_id_with_video_before_images() {
+        let tree = Tree::new();
+        tree.write("loops/17552810437114855424.gif", "gif");
+        tree.write("loops/17552810437114855424.webm", "webm");
+        tree.write("loops/620.webp", "webp");
+        tree.write("loops/730.txt", "text");
+        let url = |id| loop_url(&tree.0, id);
+        assert_eq!(url(17_552_810_437_114_855_424), Some("loops/17552810437114855424.webm".into()));
+        assert_eq!(url(620), Some("loops/620.webp".into()));
+        assert_eq!(url(730), None);
+        assert_eq!(url(400), None);
+    }
+
+    #[test]
+    fn loops_are_served_from_the_pack() {
+        let pack = Path::new("/pack");
+        assert_eq!(pack_path(pack, "loops/620.webm"), Some(pack.join("loops/620.webm")));
+        assert_eq!(pack_path(pack, "loops/../config.json"), None);
     }
 
     #[test]

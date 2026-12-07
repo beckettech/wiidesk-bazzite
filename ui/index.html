@@ -12,6 +12,7 @@
     <script src="js/config.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/channels.js"></script>
+    <script src="js/motion.js"></script>
     <script src="js/nav.js"></script>
 
     <script>
@@ -31,6 +32,7 @@
                 makeChannel(channel);
             }
 
+            Motion.hydrate();
             currentMenuPage = 1;
             grid.scrollLeft = 0;
             $('.prev').css('display', 'none');
@@ -52,19 +54,22 @@
         async function importSteam() {
             if (!window.__TAURI__) return;
             try {
-                var imported = await window.__TAURI__.core.invoke('steam_import');
+                var stock = JSON.parse((await fetchText('assets/default-channels.json')) || '[]');
+                var steam = (await window.__TAURI__.core.invoke('steam_import')).map(steamChannel);
                 var hidden = WiiDeskStorage.load('wiidesk-hidden-imports', []);
-                userChannels = mergeSteamImport(userChannels, imported, hidden);
+                userChannels = mergeImports(userChannels, stock.map(ch => Object.assign({ source: 'stock' }, ch)).concat(steam), hidden);
                 WiiDeskStorage.save('wiidesk-channels', userChannels);
                 cmChannels = userChannels.slice();
             } catch (err) {
-                console.error('Steam import failed:', err);
+                console.error('Import failed:', err);
             }
         }
 
         window.addEventListener('load', async () => {
+            detectPack();
             await importSteam();
             renderMainMenuGrid();
+            await splashGate();
             startup();
         });
 
@@ -74,16 +79,25 @@
     </script>
 </head>
 <body>
+    <div class="splash disabled"></div>
+
     <div class="main-menu disabled">
         <div class="grid">
-            <div class="prev" aria-label="Previous page"></div>
+            <div class="prev" aria-label="Previous page">
+                <img src="assets/prev-default.png" class="def" alt="" />
+                <img src="assets/prev-hover.png" class="hover" alt="" />
+            </div>
             <template id="chPagesMarker"></template>
-            <div class="next" aria-label="Next page"></div>
+            <div class="next" aria-label="Next page">
+                <img src="assets/next-hover.png" class="hover" alt="" />
+                <img src="assets/next-default.png" class="def" alt="" />
+            </div>
         </div>
 
         <div class="bottom-bar">
             <div class="lateral left">
-                <div class="wii-btn buttonlike">Wii</div>
+                <img src="assets/left-button.png" class="left-btn" alt="" />
+                <img src="assets/wii-button.png" class="wii-btn buttonlike" alt="Wii" onclick="playSFX('button-select-big.mp3', userConfig.sfxVol)" />
                 <span class="tag">Wii Settings</span>
             </div>
             <div class="info">
@@ -92,21 +106,20 @@
                 <span id="date"></span>
             </div>
             <div class="lateral right">
-                <div class="diary-btn buttonlike">
-                    <svg viewBox="0 0 48 36" aria-hidden="true"><rect x="3" y="3" width="42" height="30" rx="4" /><path d="M5 6 L24 21 L43 6" /></svg>
-                </div>
+                <img src="assets/right-button.png" class="right-btn" alt="" />
+                <img src="assets/mail-button.png" class="diary-btn buttonlike" alt="Message Board" onclick="playSFX('button-select-big.mp3', userConfig.sfxVol)" />
                 <span class="tag">Wii Message Board</span>
             </div>
         </div>
     </div>
 
     <div class="msgboard" data-back=".backtowiimenu">
+        <div class="bg"></div>
         <div class="bottom">
             <span id="date2"></span>
             <div class="lateral">
-                <div class="back-btn backtowiimenu buttonlike" aria-label="Wii Menu">
-                    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 12 L16 24 L30 36" /></svg>
-                </div>
+                <img src="assets/right-button.png" class="right-btn" alt="" />
+                <img src="assets/backtomenu.png" class="back-btn backtowiimenu buttonlike" alt="Wii Menu" onclick="playSFX('button-select-big.mp3', userConfig.sfxVol)" />
                 <span class="tag">Wii Menu</span>
             </div>
         </div>
@@ -114,6 +127,7 @@
 
     <div class="ch-selection" data-back=".menu-return">
         <div class="thecontent">
+            <div class="tl"></div><div class="tr"></div><div class="bl"></div><div class="br"></div>
             <img id="videoSpec" src="" alt="" />
             <video id="videoSpecVid" muted loop playsinline></video>
             <div id="previewTitle"></div>
@@ -126,10 +140,10 @@
 
     <div class="settings">
         <div class="settings-content" id="wiiMainView" data-back=".close">
-            <div class="topbar"><div class="logo"></div></div>
+            <div class="topbar"><img src="assets/wii-logo.svg" alt="Wii" /></div>
             <div class="cells">
-                <a class="mngch buttonlike" id="openChannelManagerBtn" data-nav-default>Channels</a>
-                <a class="stngs buttonlike" id="openSettingsBtn">Settings</a>
+                <a class="mngch buttonlike" id="openChannelManagerBtn" aria-label="Channel Manager" data-nav-default></a>
+                <a class="stngs buttonlike" id="openSettingsBtn" aria-label="Wii Settings"></a>
             </div>
             <div class="bottombar">
                 <a class="alt-btn close" onclick="playSFX('button-cancel.mp3', userConfig.sfxVol)">Back</a>
@@ -137,7 +151,7 @@
         </div>
 
         <div class="settings-content" id="channelManagerView" data-back="#cmBack">
-            <div class="topbar"><div class="logo"></div></div>
+            <div class="topbar"><img src="assets/wii-logo.svg" alt="Wii" /></div>
             <div class="cm-wrap">
                 <h1 class="cm-title">Manage Channels</h1>
                 <p class="cm-hint">
@@ -155,7 +169,7 @@
             </div>
         </div>
         <div class="settings-content" id="settingsView" data-back="#settingsViewBack">
-            <div class="topbar"><div class="logo"></div></div>
+            <div class="topbar"><img src="assets/wii-logo.svg" alt="Wii" /></div>
             <div class="test-settings-buttons" id="settingsThemesRoot">
                 <button class="set-btn" data-nav-default onclick="playSFX('button-select.mp3', userConfig.sfxVol); document.getElementById('settingsThemesRoot').style.display='none'; document.getElementById('settingsThemesSubmenu').style.display='flex';">Themes</button>
             </div>
@@ -246,9 +260,13 @@
             }
 
             var art = targetChannel.customArt || {};
-            setPreviewMedia(art.previewImage || channelIcon(targetChannel), targetChannel.title);
+            var stock = targetChannel.assets ? targetChannel.assets + targetChannel.id + '/' : '';
+            var stockVideo = stock ? stock + 'video.' + (targetChannel.videoformat || 'gif') : '';
+            var still = targetChannel.steamHero || channelIcon(targetChannel);
+            var loop = Motion.reduced() ? '' : targetChannel.loopSrc;
+            setPreviewMedia(art.previewImage || loop || still || stockVideo, targetChannel.title);
 
-            var audiosrc = art.previewMusic || '';
+            var audiosrc = art.previewMusic || (stock ? stock + 'audio.mp3' : '');
             var currentaudio = document.getElementById("chSpec");
             currentaudio.src = audiosrc;
             currentaudio.volume = userConfig.musicVol;
@@ -295,9 +313,14 @@
             if (isVideoSrc(src)) {
                 img.style.display = 'none';
                 vid.style.display = 'block';
-                vid.src = src;
-                vid.play().catch(function() {});
+                vid.dataset.want = src;
+                blobUrl(src).then(function(url) {
+                    if (vid.dataset.want !== src) return;
+                    vid.src = url;
+                    vid.play().catch(function() {});
+                });
             } else {
+                vid.dataset.want = '';
                 vid.pause();
                 vid.removeAttribute('src');
                 vid.style.display = 'none';
@@ -386,7 +409,7 @@
                 var ok = WiiDeskStorage.save('wiidesk-channels', cmChannels);
                 if (!ok) throw new Error('WiiDeskStorage.save returned false');
                 var kept = new Set(cmChannels.map(ch => ch.id));
-                var dropped = previousChannels.filter(ch => ch.source === 'steam' && !kept.has(ch.id)).map(ch => ch.id);
+                var dropped = previousChannels.filter(ch => ch.source && !kept.has(ch.id)).map(ch => ch.id);
                 if (dropped.length) {
                     WiiDeskStorage.save('wiidesk-hidden-imports', WiiDeskStorage.load('wiidesk-hidden-imports', []).concat(dropped));
                 }

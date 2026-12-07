@@ -413,7 +413,7 @@ test('removing an imported channel hides it from later imports, and a reset brin
     });
     expect(await page.evaluate(() => WiiDeskStorage.load('wiidesk-hidden-imports', []))).toEqual(['shortcut-4086832152']);
     await page.evaluate(async () => {
-        userChannels = mergeSteamImport(userChannels, window.__imported, WiiDeskStorage.load('wiidesk-hidden-imports', []));
+        userChannels = mergeImports(userChannels, window.__imported.map(steamChannel), WiiDeskStorage.load('wiidesk-hidden-imports', []));
     });
     expect(await tileTitles(page)).toEqual(['Portal 2', 'Portal']);
     await page.evaluate(async () => {
@@ -435,4 +435,102 @@ test('every @keyframes rule in the stylesheet is used', () => {
         .map(m => m[1])
         .filter(name => css.split(name).length < 3);
     expect(unused).toEqual([]);
+});
+
+const LOOP = 'file://' + path.resolve(__dirname, 'fixtures/loop.webm');
+const HERO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="620"><rect width="1920" height="620" fill="#36c"/></svg>');
+const MOTION = [
+    { id: 'steam-1', title: 'Hero Game', target: 'steam://rungameid/1', source: 'steam', steamArt: ART, steamHero: HERO },
+    { id: 'steam-2', title: 'Loop Game', target: 'steam://rungameid/2', source: 'steam', steamArt: ART, loopSrc: LOOP },
+    { id: 'steam-3', title: 'Plain Game', target: 'steam://rungameid/3', source: 'steam', steamArt: ART },
+    { id: 'steam-4', title: 'No Art', target: 'steam://rungameid/4', source: 'steam' }
+];
+const tileMedia = (page, index) => page.evaluate(i => {
+    const el = document.querySelectorAll('.grid .ch.occupied')[i].querySelector('.custom-art-icon');
+    return el && { tag: el.tagName, src: el.getAttribute('src'), kenburns: el.classList.contains('kenburns'), paused: el.paused };
+}, index);
+
+test('the focused channel pans its hero art, and the tile art comes back when focus leaves', async ({ page }) => {
+    await boot(page, { channels: MOTION });
+    expect(await tileMedia(page, 0)).toMatchObject({ src: HERO, kenburns: true });
+    await pad(page, 'right');
+    expect(await tileMedia(page, 0)).toMatchObject({ src: ART, kenburns: false });
+});
+
+test('a channel without a hero pans its tile art, and one with no art has nothing to pan', async ({ page }) => {
+    await boot(page, { channels: MOTION });
+    await pad(page, 'right');
+    await pad(page, 'right');
+    expect(await tileMedia(page, 2)).toMatchObject({ src: ART, kenburns: true });
+    await pad(page, 'right');
+    expect(await tileMedia(page, 3)).toBeNull();
+});
+
+test('a loop starts when its channel gets focus and is paused again when focus leaves', async ({ page }) => {
+    await boot(page, { channels: MOTION });
+    expect(await tileMedia(page, 1)).toMatchObject({ tag: 'VIDEO', src: LOOP, kenburns: false });
+    expect(await played(page, 'loop.webm')).toBe(0);
+    await pad(page, 'right');
+    expect(await played(page, 'loop.webm')).toBe(1);
+    await pad(page, 'right');
+    expect((await tileMedia(page, 1)).paused).toBe(true);
+    expect(await played(page, 'loop.webm')).toBe(1);
+});
+
+test('reduced motion keeps loops paused and the hero still', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await boot(page, { channels: MOTION });
+    expect(await tileMedia(page, 0)).toMatchObject({ src: ART, kenburns: false });
+    await pad(page, 'right');
+    expect(await played(page, 'loop.webm')).toBe(0);
+});
+
+test('the reduce-motion setting stops the pan without the OS preference', async ({ page }) => {
+    await boot(page, { channels: MOTION });
+    await page.evaluate(() => { userConfig.reduceMotion = true; });
+    await pad(page, 'right');
+    await pad(page, 'left');
+    expect(await tileMedia(page, 0)).toMatchObject({ kenburns: false });
+});
+
+test('opening a channel with a loop previews the loop, and one without previews the hero', async ({ page }) => {
+    await boot(page, { channels: MOTION });
+    await pad(page, 'a');
+    await expect(page.locator('#videoSpec')).toHaveAttribute('src', HERO);
+    await pad(page, 'b');
+    await pad(page, 'right');
+    await pad(page, 'a');
+    await page.waitForFunction(src => document.getElementById('videoSpecVid').getAttribute('src') === src, LOOP);
+});
+
+const STOCK = [
+    { id: 'disc', title: 'Disc Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' },
+    { id: 'mii', title: 'Mii Channel', assets: 'assets/channels/', channelart: 'channelart/', source: 'stock' }
+];
+
+test('stock channels from the pack go first, draw their own art page, and stay removed once removed', async ({ page }) => {
+    await boot(page, { channels: CHANNELS.slice(0, 2) });
+    const merged = await page.evaluate(stock => mergeImports(userChannels, stock, []).map(ch => ch.id), STOCK);
+    expect(merged).toEqual(['disc', 'mii', 'game-0', 'game-1']);
+    const hidden = await page.evaluate(stock => mergeImports(userChannels, stock, ['mii']).map(ch => ch.id), STOCK);
+    expect(hidden).toEqual(['disc', 'game-0', 'game-1']);
+    const html = await page.evaluate(stock => channelArtHtml(stock[0]), STOCK);
+    expect(html).toBe('<iframe src="channelart/disc/channel.html" tabindex="-1"></iframe>');
+});
+
+test('the pointer over an empty slot, even one on the next page, changes neither focus nor page', async ({ page }) => {
+    await boot(page, { tauri: true, channels: CHANNELS.slice(0, 2) });
+    await emit(page, { kind: 'pointer', dx: 0, dy: 0.0001 });
+    const target = await page.evaluate(() => {
+        const slots = Array.from(document.querySelectorAll('.grid .ch.blank'))
+            .map(el => el.getBoundingClientRect())
+            .filter(r => r.left < innerWidth && r.right > 0);
+        const r = slots[slots.length - 1];
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const at = await page.evaluate(() => Nav.pointer());
+    await emit(page, { kind: 'pointer', dx: (Math.min(target.x, 1919) - at.x) / 1920, dy: (target.y - at.y) / 1920 });
+    expect(await page.evaluate(() => document.elementFromPoint(Nav.pointer().x, Nav.pointer().y).closest('.ch').classList.contains('blank'))).toBe(true);
+    expect(await menuPage(page)).toBe(1);
+    expect(await page.evaluate(() => Nav.focused().classList.contains('blank'))).toBe(false);
 });

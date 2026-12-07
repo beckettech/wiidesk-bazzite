@@ -25,12 +25,33 @@ if (!userConfig) {
     WiiDeskStorage.save('wiidesk-settings', userConfig);
 }
 
+var THEME_IMAGES = {
+    '.wii-btn': 'wii-button',
+    '.diary-btn': 'mail-button',
+    '.left-btn': 'left-button',
+    '.right-btn': 'right-button',
+    '.backtowiimenu': 'backtomenu'
+};
+
+function refreshThemeImages(name) {
+    var prefix = name === 'dark' ? 'dark-' : '';
+    Object.keys(THEME_IMAGES).forEach(selector => {
+        document.querySelectorAll(selector).forEach(el => {
+            el.src = 'assets/' + prefix + THEME_IMAGES[selector] + '.png';
+        });
+    });
+}
+
 function applyTheme(name) {
     document.documentElement.classList.toggle('dark-theme', name === 'dark');
     localStorage.setItem('wiidesk-theme', name);
+    refreshThemeImages(name);
 }
 
+document.documentElement.classList.toggle('reduce-motion', !!userConfig.reduceMotion);
+
 applyTheme(localStorage.getItem('wiidesk-theme') || 'light');
+document.addEventListener('DOMContentLoaded', () => refreshThemeImages(localStorage.getItem('wiidesk-theme') || 'light'));
 
 var def_channels = [
     {

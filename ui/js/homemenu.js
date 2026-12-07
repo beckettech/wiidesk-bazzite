@@ -26,18 +26,19 @@ window.addEventListener("load", () => {
         <div class="home-menu" data-back=".close-pause-menu">
             <div class="bar-top close-pause-menu" data-nav>
                 <span>HOME Menu</span>
-                <span class="home-close" aria-hidden="true">&times;</span>
+                <img src="assets/home-close.png" alt="Close" />
             </div>
             <div class="in-between">
                 <a class="buttonlike backtomenu" data-nav-default>Wii Menu</a>
             </div>
             <div class="bar-bottom">
+                <img src="assets/remote.png" class="remote" alt="" />
                 <div>
                     <div class="battery">
-                        <div><span>P1</span><i class="power full"></i></div>
-                        <div><span>P2</span><i class="power"></i></div>
-                        <div><span>P3</span><i class="power"></i></div>
-                        <div><span>P4</span><i class="power"></i></div>
+                        <div><span>P1</span><img src="assets/power-full.png" alt="" /></div>
+                        <div><span>P2</span><img src="assets/power-empty.png" alt="" /></div>
+                        <div><span>P3</span><img src="assets/power-empty.png" alt="" /></div>
+                        <div><span>P4</span><img src="assets/power-empty.png" alt="" /></div>
                     </div>
                     <div class="text">Wii Remote Settings</div>
                 </div>

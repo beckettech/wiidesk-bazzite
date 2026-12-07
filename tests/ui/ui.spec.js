@@ -691,8 +691,8 @@ test('the Edit screen shows Steam art for a Steam game, the hero for its preview
 });
 
 const splashState = page => page.evaluate(() => ({
-    warning: !!document.querySelector('.splash:not(.welcomeback) .warning'),
-    welcome: !document.querySelector('.welcomeback').classList.contains('disabled')
+    warning: !!document.querySelector('.splash .warning') && document.querySelector('.splash .warning').getClientRects().length > 0,
+    welcome: !!document.querySelector('.welcomeback') && document.querySelector('.welcomeback').getClientRects().length > 0
 }));
 
 test('a cold start still waits on the health warning, and shows no welcome-back screen', async ({ page }) => {
@@ -704,12 +704,10 @@ test('a cold start still waits on the health warning, and shows no welcome-back 
 test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives way to the menu after 3 s', async ({ page }) => {
     await page.route('**/assets/splash.html', route => route.fulfill({ body: '<div class="warning">warning</div>' }));
     await boot(page);
-    await page.evaluate(() => rm2());
-    await page.waitForLoadState('load');
-    await expect(page.locator('.welcomeback')).not.toHaveClass(/disabled/);
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => rm2())]);
     expect(await splashState(page)).toEqual({ warning: false, welcome: true });
     expect(await page.evaluate(() => sessionStorage.getItem('wiidesk-skipwarn'))).toBeNull();
-    await expect(page.locator('.welcomeback')).toHaveClass(/disabled/, { timeout: 4000 });
+    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 4000 }).toBe(false);
     await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
 });
 
@@ -719,9 +717,8 @@ test('the keeper marker shows the welcome-back screen once, and a cold start aft
         sessionStorage.setItem('test-marker', 'used');
     });
     await boot(page, { tauri: true });
-    await expect(page.locator('.welcomeback')).not.toHaveClass(/disabled/);
     expect((await splashState(page)).welcome).toBe(true);
-    await expect(page.locator('.welcomeback')).toHaveClass(/disabled/, { timeout: 4000 });
+    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 4000 }).toBe(false);
     await page.reload();
     await page.waitForFunction(() => window.Nav && Nav.focused());
     expect(await splashState(page)).toEqual({ warning: false, welcome: false });
@@ -759,4 +756,31 @@ test('the Message Board opens on the Memo with a Back button that returns to the
     await expect(page.locator('.msgboard')).toBeVisible();
     await pad(page, 'b');
     await expect(page.locator('.msgboard')).toBeHidden();
+});
+
+test('the welcome-back screen uses upstream markup: inside .splash, with the PRO TIP line at the bottom and the animation 70vw wide from 10vh down', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await boot(page);
+    const layout = await page.evaluate(() => {
+        const welcome = document.querySelector('.welcomeback');
+        const tip = welcome.querySelector('.tip').getBoundingClientRect();
+        const gif = welcome.querySelector('img.channels');
+        const style = getComputedStyle(gif);
+        return {
+            insideSplash: welcome.parentElement.classList.contains('splash'),
+            tip: welcome.querySelector('.tip').textContent.replace(/\s+/g, ' '),
+            tipBottomGap: Math.round((innerHeight - tip.bottom) / innerHeight * 100),
+            tipCentered: Math.abs(tip.left + tip.width / 2 - innerWidth / 2) < 2,
+            gifWidth: Math.round(parseFloat(style.width) / innerWidth * 100),
+            gifTop: Math.round(parseFloat(style.top) / innerHeight * 100)
+        };
+    });
+    expect(layout).toEqual({
+        insideSplash: true,
+        tip: 'PRO TIP: Press ESC to open the Wii pause menu',
+        tipBottomGap: 5,
+        tipCentered: true,
+        gifWidth: 70,
+        gifTop: 10
+    });
 });

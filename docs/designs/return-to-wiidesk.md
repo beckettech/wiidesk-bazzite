@@ -43,4 +43,6 @@ Approved by the owner on Dec 7, 2026. Upstream WiiDesk sets a `wiidesk-skipwarn`
 
 The helper starts a new WiiDesk process, so `sessionStorage` is empty. Instead the helper writes an empty marker file, `return.flag`, in `~/.local/share/wiidesk-bazzite/` (or `$XDG_DATA_HOME/wiidesk-bazzite/`) just before it asks Steam to start WiiDesk. At startup the page calls the Rust command `take_return_marker`, which deletes the marker and returns true only if it was written in the last 2 minutes. A stale marker from a failed relaunch is deleted and ignored, so a later cold start still shows the health warning.
 
-Presses during the 3 seconds of the welcome-back screen are swallowed, so nothing behind it opens. The tip under the animation says "Press Start" where upstream says "Press ESC", because the couch uses a controller.
+Presses during the 3 seconds of the welcome-back screen are swallowed, so nothing behind it opens.
+
+The welcome-back markup and CSS are upstream's own: the `.welcomeback` block sits inside `.splash`, so upstream's `.splash div .tip` rule puts the "PRO TIP: Press ESC to open the Wii pause menu" line at the bottom and `.splash .channels` places `return.gif` 70vw wide from 10vh down. An earlier version put `.welcomeback` in its own `.splash` element, which skipped the tip rule and left the tip in the middle of the screen.

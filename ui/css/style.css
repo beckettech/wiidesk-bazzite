@@ -1093,3 +1093,7 @@ html.dark-theme .msgboard .bottom #date2 {
     font-size: 1.9vh; opacity: 0; transition: 250ms ease; z-index: 300; pointer-events: none;
 }
 .cm-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.ch-c .ch.occupied .custom-art:has(> .custom-art-initial) {
+    background: linear-gradient(160deg, var(--tile), var(--blank));
+}

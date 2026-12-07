@@ -49,7 +49,21 @@
             return true;
         }
 
-        window.addEventListener('load', () => {
+        async function importSteam() {
+            if (!window.__TAURI__) return;
+            try {
+                var imported = await window.__TAURI__.core.invoke('steam_import');
+                var hidden = WiiDeskStorage.load('wiidesk-hidden-imports', []);
+                userChannels = mergeSteamImport(userChannels, imported, hidden);
+                WiiDeskStorage.save('wiidesk-channels', userChannels);
+                cmChannels = userChannels.slice();
+            } catch (err) {
+                console.error('Steam import failed:', err);
+            }
+        }
+
+        window.addEventListener('load', async () => {
+            await importSteam();
             renderMainMenuGrid();
             startup();
         });
@@ -232,7 +246,7 @@
             }
 
             var art = targetChannel.customArt || {};
-            setPreviewMedia(art.previewImage || art.icon || '', targetChannel.title);
+            setPreviewMedia(art.previewImage || channelIcon(targetChannel), targetChannel.title);
 
             var audiosrc = art.previewMusic || '';
             var currentaudio = document.getElementById("chSpec");
@@ -371,6 +385,11 @@
             try {
                 var ok = WiiDeskStorage.save('wiidesk-channels', cmChannels);
                 if (!ok) throw new Error('WiiDeskStorage.save returned false');
+                var kept = new Set(cmChannels.map(ch => ch.id));
+                var dropped = previousChannels.filter(ch => ch.source === 'steam' && !kept.has(ch.id)).map(ch => ch.id);
+                if (dropped.length) {
+                    WiiDeskStorage.save('wiidesk-hidden-imports', WiiDeskStorage.load('wiidesk-hidden-imports', []).concat(dropped));
+                }
                 userChannels = cmChannels;
                 renderMainMenuGrid();
                 return true;
@@ -807,9 +826,11 @@
             cmConfirm('Reset all channels back to the defaults? This cannot be undone.', () => {
                 resetChannels();
                 cmChannels = userChannels.slice();
-                renderMainMenuGrid();
-                cmRenderGrid();
-                cmToast('Reset to defaults');
+                importSteam().then(() => {
+                    renderMainMenuGrid();
+                    cmRenderGrid();
+                    cmToast('Reset to defaults');
+                });
             });
         });
 

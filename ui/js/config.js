@@ -51,6 +51,7 @@ if (!userChannels) {
 }
 
 function resetChannels() {
+    WiiDeskStorage.save('wiidesk-hidden-imports', []);
     WiiDeskStorage.save('wiidesk-channels', def_channels);
     userChannels = cloneDefaults(def_channels);
 }

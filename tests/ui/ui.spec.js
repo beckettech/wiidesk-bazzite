@@ -14,9 +14,10 @@ const CHANNELS = NAMES.map((title, i) => ({
 
 const BUTTON = { a: 0, b: 1, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, up: 12, down: 13, left: 14, right: 15, guide: 16 };
 
-async function boot(page, { tauri = false, channels = CHANNELS } = {}) {
-    await page.addInitScript(({ tauri, channels }) => {
+async function boot(page, { tauri = false, channels = CHANNELS, imported = [], hidden = [] } = {}) {
+    await page.addInitScript(({ tauri, channels, imported, hidden }) => {
         localStorage.setItem('wiidesk-channels', JSON.stringify(channels));
+        localStorage.setItem('wiidesk-hidden-imports', JSON.stringify(hidden));
         window.__played = [];
         HTMLMediaElement.prototype.play = function () {
             window.__played.push(this.src.split('/').pop());
@@ -30,14 +31,21 @@ async function boot(page, { tauri = false, channels = CHANNELS } = {}) {
         }];
         if (tauri) {
             window.__invoked = [];
+            window.__imported = imported;
             window.fetch = url => Promise.resolve({ ok: true, blob: () => Promise.resolve(url) });
             URL.createObjectURL = url => 'blob:wiidesk/' + url.split('/').pop();
             window.__TAURI__ = {
                 event: { listen: (name, cb) => { window.__emit = payload => cb({ payload }); return Promise.resolve(); } },
-                core: { invoke: (cmd, args) => { window.__invoked.push([cmd, args]); return Promise.resolve(); } }
+                core: {
+                    invoke: (cmd, args) => {
+                        if (cmd === 'steam_import') return Promise.resolve(window.__imported);
+                        window.__invoked.push([cmd, args]);
+                        return Promise.resolve();
+                    }
+                }
             };
         }
-    }, { tauri, channels });
+    }, { tauri, channels, imported, hidden });
     await page.goto(INDEX);
     await page.waitForFunction(() => window.Nav && Nav.focused() && Nav.focused().matches('.grid .ch'));
 }
@@ -331,4 +339,92 @@ test('launching outside the app explains why instead of failing silently', async
     await expect(page.locator('#wiiDialogMessage')).toContainText('needs the WiiDesk app');
     await pad(page, 'b');
     await expect(page.locator('#wiiDialogOverlay')).toBeHidden();
+});
+
+const clockAt = async (page, when) => {
+    await page.clock.install({ time: when });
+    await page.goto(INDEX);
+    await page.clock.runFor(1000);
+};
+
+test('the clock is 12-hour with AM/PM and the date is month/day', async ({ page }) => {
+    await boot(page);
+    await clockAt(page, new Date(2026, 11, 6, 21, 5));
+    await expect(page.locator('#hour')).toHaveText('9:05 PM');
+    await expect(page.locator('#date')).toHaveText('Sun 12/6');
+    await expect(page.locator('#date2')).toHaveText('Sun 12/6');
+});
+
+test('midnight and noon read 12 AM and 12 PM, single-digit minutes keep their zero', async ({ page }) => {
+    await boot(page);
+    const fmt = d => page.evaluate(ms => [formatTime(new Date(ms)), formatDate(new Date(ms))], d.getTime());
+    expect(await fmt(new Date(2026, 0, 31, 0, 30))).toEqual(['12:30 AM', 'Sat 1/31']);
+    expect(await fmt(new Date(2026, 8, 9, 12, 0))).toEqual(['12:00 PM', 'Wed 9/9']);
+    expect(await fmt(new Date(2026, 5, 15, 23, 59))).toEqual(['11:59 PM', 'Mon 6/15']);
+});
+
+const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"><rect width="460" height="215" fill="#d94"/><circle cx="230" cy="107" r="70" fill="#fff"/></svg>');
+const IMPORTED = [
+    { id: 'shortcut-4086832152', title: 'Heroic', target: 'steam://rungameid/17552810437114855424', art: ART },
+    { id: 'steam-620', title: 'Portal 2', target: 'steam://rungameid/620', art: 'steam-art/missing/header.jpg' },
+    { id: 'steam-400', title: 'Portal', target: 'steam://rungameid/400', art: null }
+];
+const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('wiidesk-channels')));
+const tileTitles = page => page.evaluate(() => Array.from(document.querySelectorAll('.grid .ch.occupied .tag')).map(t => t.textContent));
+
+test('imported Steam games follow the manual channels and show art or a clean fallback tile', async ({ page }) => {
+    await boot(page, { tauri: true, channels: CHANNELS.slice(0, 2), imported: IMPORTED });
+    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 5);
+    expect(await tileTitles(page)).toEqual(['Kart Racer', 'Block Builder', 'Heroic', 'Portal 2', 'Portal']);
+    await expect(page.locator('.grid .ch.occupied').nth(2).locator('img.custom-art-icon')).toHaveAttribute('src', ART);
+    await expect(page.locator('.grid .ch.occupied').nth(3).locator('.custom-art-initial')).toHaveText('P');
+    await expect(page.locator('.grid .ch.occupied').nth(4).locator('.custom-art-initial')).toHaveText('P');
+    expect(await page.locator('.grid .ch.occupied img').count()).toBe(1);
+    expect((await stored(page)).map(ch => ch.id)).toEqual(['game-0', 'game-1', 'shortcut-4086832152', 'steam-620', 'steam-400']);
+});
+
+test('an imported shortcut launches with its full 64-bit id', async ({ page }) => {
+    await boot(page, { tauri: true, channels: [], imported: IMPORTED });
+    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
+    await emit(page, { kind: 'press', key: 'a' });
+    await emit(page, { kind: 'press', key: 'a' });
+    expect(await page.evaluate(() => window.__invoked)).toEqual([['launch', { target: 'steam://rungameid/17552810437114855424' }]]);
+});
+
+test('a reimport keeps manual order, refreshes art, drops uninstalled games and honors removed ones', async ({ page }) => {
+    const saved = [
+        { id: 'steam-400', title: 'Portal', target: 'steam://rungameid/400', source: 'steam' },
+        { id: 'game-0', title: 'Kart Racer', target: 'steam://rungameid/1000' },
+        { id: 'steam-gone', title: 'Uninstalled', target: 'steam://rungameid/9', source: 'steam' },
+        { id: 'steam-620', title: 'My Portal Name', target: 'steam://rungameid/620', source: 'steam' }
+    ];
+    await boot(page, { tauri: true, channels: saved, imported: IMPORTED, hidden: ['shortcut-4086832152'] });
+    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
+    expect(await tileTitles(page)).toEqual(['Portal', 'Kart Racer', 'My Portal Name']);
+    expect((await stored(page)).find(ch => ch.id === 'steam-620').steamArt).toBe('steam-art/missing/header.jpg');
+});
+
+test('removing an imported channel hides it from later imports, and a reset brings it back', async ({ page }) => {
+    await boot(page, { tauri: true, channels: [], imported: IMPORTED });
+    await page.waitForFunction(() => document.querySelectorAll('.grid .ch.occupied').length === 3);
+    await page.evaluate(() => {
+        cmChannels = userChannels.slice(1);
+        cmPersist();
+    });
+    expect(await page.evaluate(() => WiiDeskStorage.load('wiidesk-hidden-imports', []))).toEqual(['shortcut-4086832152']);
+    await page.evaluate(async () => {
+        userChannels = mergeSteamImport(userChannels, window.__imported, WiiDeskStorage.load('wiidesk-hidden-imports', []));
+    });
+    expect(await tileTitles(page)).toEqual(['Portal 2', 'Portal']);
+    await page.evaluate(async () => {
+        resetChannels();
+        await importSteam();
+        renderMainMenuGrid();
+    });
+    expect(await tileTitles(page)).toEqual(['YouTube', 'Web Browser', 'Heroic', 'Portal 2', 'Portal']);
+});
+
+test('without the app nothing is imported and the saved channels stay as they are', async ({ page }) => {
+    await boot(page, { channels: CHANNELS.slice(0, 3), imported: IMPORTED });
+    await expect(page.locator('.grid .ch.occupied')).toHaveCount(3);
 });

@@ -1,0 +1,439 @@
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use serde::Serialize;
+
+use crate::vdf::{self, Value};
+
+const SHORTCUT_TYPE: u64 = 0x0200_0000;
+const INSTALLED: u64 = 4;
+const SKIPPED_APP_IDS: [u64; 1] = [228_980];
+const SKIPPED_NAME_PREFIXES: [&str; 3] = ["Proton", "Steam Linux Runtime", "Steamworks Common"];
+const GRID_SUFFIXES: [&str; 3] = ["", "_hero", "p"];
+const CACHE_NAMES: [&str; 3] = ["header", "library_hero", "library_capsule"];
+const IMAGE_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+pub const ART_PREFIX: &str = "steam-art/";
+const URL_PATH: &AsciiSet = &NON_ALPHANUMERIC.remove(b'/').remove(b'-').remove(b'_').remove(b'.');
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Channel {
+    pub id: String,
+    pub title: String,
+    pub target: String,
+    pub art: Option<String>,
+}
+
+pub fn shortcut_game_id(appid: u32) -> u64 {
+    (u64::from(appid) << 32) | SHORTCUT_TYPE
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0u32, |crc, &byte| {
+        (0..8).fold(crc ^ u32::from(byte), |c, _| if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 })
+    })
+}
+
+fn legacy_shortcut_appid(exe: &str, name: &str) -> u32 {
+    crc32(format!("{exe}{name}").as_bytes()) | 0x8000_0000
+}
+
+fn read_text(path: &Path) -> Option<Value> {
+    vdf::parse_text(&fs::read_to_string(path).ok()?).ok()
+}
+
+pub fn root() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let from_home = |rel: &str| home.as_ref().map(|h| h.join(rel));
+    std::env::var_os("WIIDESK_STEAM_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(from_home(".local/share/Steam"))
+        .chain(from_home(".steam/steam"))
+        .chain(from_home(".var/app/com.valvesoftware.Steam/.local/share/Steam"))
+        .find(|dir| dir.join("userdata").is_dir() || dir.join("steamapps").is_dir())
+}
+
+fn account_dir(userdata: &Path, account: u64) -> Option<PathBuf> {
+    let dir = userdata.join(account.to_string());
+    (account != 0 && dir.is_dir()).then_some(dir)
+}
+
+pub fn logged_in_user(root: &Path) -> Option<PathBuf> {
+    let userdata = root.join("userdata");
+    let recent = read_text(&root.join("config/loginusers.vdf"))
+        .and_then(|doc| {
+            let users = doc.get("users")?;
+            users
+                .entries()
+                .iter()
+                .find(|(_, user)| user.number("MostRecent") == Some(1))
+                .and_then(|(steamid, _)| steamid.parse::<u64>().ok())
+        })
+        .and_then(|steamid| account_dir(&userdata, steamid & 0xFFFF_FFFF));
+    recent.or_else(|| {
+        fs::read_dir(&userdata)
+            .ok()?
+            .filter_map(Result::ok)
+            .filter_map(|entry| account_dir(&userdata, entry.file_name().to_str()?.parse().ok()?))
+            .filter_map(|dir| {
+                let modified = fs::metadata(dir.join("config/shortcuts.vdf")).ok()?.modified().ok()?;
+                Some((modified, dir))
+            })
+            .max()
+            .map(|(_, dir)| dir)
+    })
+}
+
+struct Shortcut {
+    appid: u32,
+    title: String,
+}
+
+fn shortcuts(user: &Path) -> Vec<Shortcut> {
+    let Some(doc) = fs::read(user.join("config/shortcuts.vdf")).ok().and_then(|b| vdf::parse_binary(&b).ok()) else {
+        return Vec::new();
+    };
+    let Some(list) = doc.get("shortcuts") else { return Vec::new() };
+    list.entries()
+        .iter()
+        .filter_map(|(_, entry)| {
+            let title = entry.text("AppName")?.to_owned();
+            let appid = entry
+                .number("appid")
+                .map(|id| id as u32)
+                .unwrap_or_else(|| legacy_shortcut_appid(entry.text("Exe").unwrap_or_default(), &title));
+            Some(Shortcut { appid, title })
+        })
+        .collect()
+}
+
+struct App {
+    appid: u64,
+    title: String,
+}
+
+fn library_dirs(root: &Path) -> Vec<PathBuf> {
+    let doc = read_text(&root.join("steamapps/libraryfolders.vdf"));
+    let listed = doc
+        .iter()
+        .filter_map(|doc| doc.get("libraryfolders"))
+        .flat_map(Value::entries)
+        .filter_map(|(_, folder)| folder.text("path"))
+        .map(PathBuf::from);
+    let mut dirs = vec![root.to_path_buf()];
+    for dir in listed {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+fn read_manifest(path: &Path) -> Option<App> {
+    let doc = read_text(path)?;
+    let state = doc.get("AppState")?;
+    let appid = state.number("appid")?;
+    let title = state.text("name")?;
+    let installed = state.number("StateFlags").is_none_or(|flags| flags & INSTALLED != 0);
+    let tool = SKIPPED_APP_IDS.contains(&appid) || SKIPPED_NAME_PREFIXES.iter().any(|p| title.starts_with(p));
+    (installed && !tool).then(|| App { appid, title: title.to_owned() })
+}
+
+fn installed_apps(root: &Path) -> Vec<App> {
+    let mut apps: Vec<App> = Vec::new();
+    for library in library_dirs(root) {
+        let Ok(entries) = fs::read_dir(library.join("steamapps")) else { continue };
+        for entry in entries.filter_map(Result::ok) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
+                continue;
+            }
+            if let Some(app) = read_manifest(&entry.path()).filter(|app| !apps.iter().any(|a| a.appid == app.appid)) {
+                apps.push(app);
+            }
+        }
+    }
+    apps.sort_by_cached_key(|app| app.title.to_lowercase());
+    apps
+}
+
+fn with_image_extension(dir: &Path, stem: &str) -> Option<PathBuf> {
+    IMAGE_EXTENSIONS.iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.is_file())
+}
+
+fn cache_art(root: &Path, appid: u64) -> Option<PathBuf> {
+    let cache = root.join("appcache/librarycache");
+    let flat = |name: &str| with_image_extension(&cache, &format!("{appid}_{name}"));
+    let nested = |name: &str| {
+        let dir = cache.join(appid.to_string());
+        with_image_extension(&dir, name).or_else(|| {
+            fs::read_dir(&dir)
+                .ok()?
+                .filter_map(Result::ok)
+                .filter(|e| e.path().is_dir())
+                .find_map(|sub| with_image_extension(&sub.path(), name))
+        })
+    };
+    CACHE_NAMES.iter().find_map(|name| flat(name).or_else(|| nested(name)))
+}
+
+fn art_url(root: &Path, file: &Path) -> Option<String> {
+    let relative = file.strip_prefix(root).ok()?.to_str()?;
+    Some(format!("{ART_PREFIX}{}", utf8_percent_encode(relative, URL_PATH)))
+}
+
+fn find_art(root: &Path, user: Option<&Path>, grid_id: u64, cache_id: Option<u64>) -> Option<String> {
+    let grid = user.map(|u| u.join("config/grid"));
+    let custom = grid
+        .as_ref()
+        .and_then(|dir| GRID_SUFFIXES.iter().find_map(|suffix| with_image_extension(dir, &format!("{grid_id}{suffix}"))));
+    let file = custom.or_else(|| cache_art(root, cache_id?))?;
+    art_url(root, &file)
+}
+
+#[tauri::command]
+pub fn steam_import() -> Vec<Channel> {
+    root().map(|root| import(&root)).unwrap_or_default()
+}
+
+fn import(root: &Path) -> Vec<Channel> {
+    let user = logged_in_user(root);
+    let from_shortcuts = user.iter().flat_map(|u| shortcuts(u)).map(|s| Channel {
+        id: format!("shortcut-{}", s.appid),
+        title: s.title,
+        target: format!("steam://rungameid/{}", shortcut_game_id(s.appid)),
+        art: find_art(root, user.as_deref(), u64::from(s.appid), None),
+    });
+    let from_apps = installed_apps(root).into_iter().map(|app| Channel {
+        id: format!("steam-{}", app.appid),
+        art: find_art(root, user.as_deref(), app.appid, Some(app.appid)),
+        title: app.title,
+        target: format!("steam://rungameid/{}", app.appid),
+    });
+    from_shortcuts.chain(from_apps).collect()
+}
+
+pub fn art_path(root: &Path, request_path: &str) -> Option<PathBuf> {
+    let relative = request_path.strip_prefix(ART_PREFIX).unwrap_or(request_path);
+    let path = Path::new(relative);
+    let parts: Vec<_> = path
+        .components()
+        .map(|c| match c {
+            Component::Normal(part) => part.to_str(),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let in_grid = matches!(parts[..], ["userdata", account, "config", "grid", _] if account.bytes().all(|b| b.is_ascii_digit()));
+    let in_cache = matches!(parts[..], ["appcache", "librarycache", ref rest @ ..] if (1..=3).contains(&rest.len()));
+    let image = path.extension().and_then(|e| e.to_str()).is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    if !(in_grid || in_cache) || !image {
+        return None;
+    }
+    let resolved = root.join(path).canonicalize().ok()?;
+    let allowed = if in_grid { root.join("userdata") } else { root.join("appcache/librarycache") };
+    resolved.starts_with(allowed.canonicalize().ok()?).then_some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    const BASE: u64 = 76_561_197_960_265_728;
+
+    struct Tree(PathBuf);
+
+    impl Tree {
+        fn new() -> Tree {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let dir = std::env::temp_dir().join(format!("wiidesk-steam-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            fs::create_dir_all(&dir).unwrap();
+            Tree(dir)
+        }
+
+        fn write(&self, rel: &str, bytes: impl AsRef<[u8]>) {
+            let path = self.0.join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn shortcuts_vdf(entries: &[(Option<u32>, &str, &str)]) -> Vec<u8> {
+        let mut doc = b"\x00shortcuts\0".to_vec();
+        for (i, (appid, name, exe)) in entries.iter().enumerate() {
+            doc.extend(format!("\x00{i}\0").as_bytes());
+            if let Some(id) = appid {
+                doc.extend(b"\x02appid\0");
+                doc.extend(id.to_le_bytes());
+            }
+            doc.extend(format!("\x01AppName\0{name}\0\x01Exe\0{exe}\0\x00tags\0\x08").as_bytes());
+            doc.push(8);
+        }
+        doc.extend([8, 8]);
+        doc
+    }
+
+    fn manifest(appid: u64, name: &str, flags: u64) -> String {
+        format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"{appid}\"\n\t\"name\"\t\t\"{name}\"\n\t\"StateFlags\"\t\t\"{flags}\"\n}}\n")
+    }
+
+    fn fixture() -> Tree {
+        let tree = Tree::new();
+        let lib2 = tree.0.join("lib2");
+        let users = |recent_a: u8, recent_b: u8| {
+            format!(
+                "\"users\"\n{{\n\t\"{}\"\n\t{{\n\t\t\"MostRecent\"\t\t\"{recent_a}\"\n\t}}\n\t\"{}\"\n\t{{\n\t\t\"MostRecent\"\t\t\"{recent_b}\"\n\t}}\n}}\n",
+                BASE + 1000,
+                BASE + 2000
+            )
+        };
+        tree.write("config/loginusers.vdf", users(0, 1));
+        tree.write("userdata/0/config/shortcuts.vdf", shortcuts_vdf(&[(Some(7), "Anonymous Game", "x")]));
+        tree.write("userdata/1000/config/shortcuts.vdf", shortcuts_vdf(&[(Some(8), "Other User Game", "x")]));
+        tree.write(
+            "userdata/2000/config/shortcuts.vdf",
+            shortcuts_vdf(&[(Some(0xF398_1C18), "Heroic", "\"/usr/bin/heroic\""), (None, "Old Entry", "\"/opt/old\"")]),
+        );
+        tree.write("userdata/2000/config/grid/4086832152.png", b"png");
+        tree.write("userdata/2000/config/grid/620p.jpg", b"jpg");
+        tree.write(
+            "steamapps/libraryfolders.vdf",
+            format!("\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n", tree.0.display(), lib2.display()),
+        );
+        tree.write("steamapps/appmanifest_620.acf", manifest(620, "Portal 2", 4));
+        tree.write("steamapps/appmanifest_730.acf", manifest(730, "Not Installed", 2));
+        tree.write("steamapps/appmanifest_228980.acf", manifest(228_980, "Steamworks Common Redistributables", 4));
+        tree.write("steamapps/appmanifest_1493710.acf", manifest(1_493_710, "Proton Experimental", 4));
+        tree.write("lib2/steamapps/appmanifest_400.acf", manifest(400, "Portal", 4));
+        tree.write("lib2/steamapps/appmanifest_620.acf", manifest(620, "Portal 2", 4));
+        tree.write("appcache/librarycache/400_header.jpg", b"jpg");
+        tree.write("appcache/librarycache/620/abc123/header.jpg", b"jpg");
+        tree
+    }
+
+    #[test]
+    fn shortcut_game_ids_are_the_appid_in_the_high_half() {
+        assert_eq!(shortcut_game_id(0xF398_1C18), 0xF398_1C18_0200_0000);
+        assert_eq!(shortcut_game_id(0x8000_0000), 9_223_372_036_854_775_808 + 0x0200_0000);
+    }
+
+    #[test]
+    fn crc32_matches_the_standard_check_value() {
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn legacy_shortcut_ids_always_have_the_top_bit() {
+        assert_ne!(legacy_shortcut_appid("\"/opt/old\"", "Old Entry") & 0x8000_0000, 0);
+        assert_ne!(legacy_shortcut_appid("\"/opt/old\"", "Old Entry"), legacy_shortcut_appid("\"/opt/old\"", "Other"));
+    }
+
+    #[test]
+    fn picks_the_most_recent_login_and_never_userdata_zero() {
+        let tree = fixture();
+        assert_eq!(logged_in_user(&tree.0), Some(tree.0.join("userdata/2000")));
+    }
+
+    #[test]
+    fn without_loginusers_the_newest_shortcuts_file_wins() {
+        let tree = fixture();
+        fs::remove_file(tree.0.join("config/loginusers.vdf")).unwrap();
+        let newer = SystemTime::now() + Duration::from_secs(60);
+        fs::File::options().write(true).open(tree.0.join("userdata/1000/config/shortcuts.vdf")).unwrap().set_modified(newer).unwrap();
+        assert_eq!(logged_in_user(&tree.0), Some(tree.0.join("userdata/1000")));
+    }
+
+    #[test]
+    fn a_most_recent_user_without_userdata_falls_back_to_the_directories() {
+        let tree = fixture();
+        fs::remove_dir_all(tree.0.join("userdata/2000")).unwrap();
+        assert_eq!(logged_in_user(&tree.0), Some(tree.0.join("userdata/1000")));
+    }
+
+    #[test]
+    fn imports_shortcuts_then_installed_games_with_art() {
+        let tree = fixture();
+        let channels = import(&tree.0);
+        let old = legacy_shortcut_appid("\"/opt/old\"", "Old Entry");
+        let summary: Vec<_> = channels.iter().map(|c| (c.id.as_str(), c.title.as_str(), c.target.clone(), c.art.as_deref())).collect();
+        assert_eq!(
+            summary,
+            [
+                ("shortcut-4086832152", "Heroic", "steam://rungameid/17552810437114855424".into(), Some("steam-art/userdata/2000/config/grid/4086832152.png")),
+                (&*format!("shortcut-{old}"), "Old Entry", format!("steam://rungameid/{}", shortcut_game_id(old)), None),
+                ("steam-400", "Portal", "steam://rungameid/400".into(), Some("steam-art/appcache/librarycache/400_header.jpg")),
+                ("steam-620", "Portal 2", "steam://rungameid/620".into(), Some("steam-art/userdata/2000/config/grid/620p.jpg")),
+            ]
+        );
+    }
+
+    #[test]
+    fn library_cache_art_is_found_in_hash_subfolders() {
+        let tree = fixture();
+        fs::remove_file(tree.0.join("userdata/2000/config/grid/620p.jpg")).unwrap();
+        let portal2 = import(&tree.0).into_iter().find(|c| c.id == "steam-620").unwrap();
+        assert_eq!(portal2.art.as_deref(), Some("steam-art/appcache/librarycache/620/abc123/header.jpg"));
+    }
+
+    #[test]
+    fn missing_steam_files_import_nothing() {
+        let tree = Tree::new();
+        assert_eq!(import(&tree.0), []);
+    }
+
+    #[test]
+    fn serves_only_images_under_grid_and_librarycache() {
+        let tree = fixture();
+        tree.write("userdata/2000/config/localconfig.vdf", "secret");
+        tree.write("userdata/2000/config/grid/notes.txt", "x");
+        let ok = |p: &str| art_path(&tree.0, p).is_some();
+        assert!(ok("steam-art/userdata/2000/config/grid/4086832152.png"));
+        assert!(ok("steam-art/appcache/librarycache/620/abc123/header.jpg"));
+        for bad in [
+            "steam-art/userdata/2000/config/localconfig.vdf",
+            "steam-art/userdata/2000/config/grid/notes.txt",
+            "steam-art/userdata/me/config/grid/a.png",
+            "steam-art/config/loginusers.vdf",
+            "steam-art/userdata/2000/config/grid/../shortcuts.vdf",
+            "steam-art/appcache/librarycache/../../config/loginusers.vdf",
+            "steam-art//etc/passwd",
+            "steam-art/userdata/2000/config/grid/missing.png",
+        ] {
+            assert!(!ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_symlink_out_of_the_art_folders_is_refused() {
+        let tree = fixture();
+        tree.write("outside/pic.png", b"png");
+        std::os::unix::fs::symlink(tree.0.join("outside"), tree.0.join("appcache/librarycache/escape")).unwrap();
+        assert!(art_path(&tree.0, "steam-art/appcache/librarycache/escape/pic.png").is_none());
+    }
+
+    #[test]
+    #[ignore = "writes the demo tree used for screenshots: WIIDESK_DEMO_OUT=<dir> cargo test -- --ignored"]
+    fn write_demo_tree() {
+        let out = PathBuf::from(std::env::var_os("WIIDESK_DEMO_OUT").expect("WIIDESK_DEMO_OUT"));
+        let tree = fixture();
+        for (id, name) in [(1001, "Demo Kart"), (1002, "Block Builder"), (1003, "Space Shooter"), (1004, "Puzzle Box"), (1005, "Farm Sim"), (1006, "Tactics")] {
+            tree.write(&format!("steamapps/appmanifest_{id}.acf"), manifest(id, name, 4));
+            tree.write(&format!("appcache/librarycache/{id}_header.jpg"), b"jpg");
+        }
+        for entry in fs::read_dir(&tree.0).unwrap() {
+            let entry = entry.unwrap();
+            let status = std::process::Command::new("cp").arg("-a").arg(entry.path()).arg(&out).status().unwrap();
+            assert!(status.success());
+        }
+    }
+}

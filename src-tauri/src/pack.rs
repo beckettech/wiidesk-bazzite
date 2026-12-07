@@ -7,6 +7,9 @@ use tauri::http::{Request, Response, StatusCode, header::CONTENT_TYPE};
 use tauri::utils::mime_type::MimeType;
 use tauri::{AppHandle, Manager};
 
+use crate::steam;
+
+
 const PACK_DIRS: [&str; 3] = ["assets", "audio", "fonts"];
 
 pub fn dir(app: &AppHandle) -> Option<PathBuf> {
@@ -28,26 +31,30 @@ pub fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Cow<'static
         "" => "index.html",
         path => path,
     };
-    let from_pack = dir(app)
-        .and_then(|pack| pack_path(&pack, path))
-        .and_then(|file| fs::read(file).ok())
-        .map(|bytes| (bytes, MimeType::parse_from_uri(path).to_string()));
-    let assets = app.asset_resolver();
-    let bundled = || {
-        assets
-            .iter()
-            .any(|(key, _)| key.trim_start_matches('/') == path)
-            .then(|| assets.get(path.to_owned()))
-            .flatten()
-            .map(|asset| (asset.bytes, asset.mime_type))
+    let found = if path.starts_with(steam::ART_PREFIX) {
+        steam::root()
+            .and_then(|root| steam::art_path(&root, path))
+            .and_then(|file| fs::read(&file).ok().map(|bytes| (bytes, MimeType::parse_from_uri(path).to_string())))
+    } else {
+        from_pack(app, path).or_else(|| bundled(app, path))
     };
-    let found = from_pack.or_else(bundled);
     let response = Response::builder();
     match found {
         Some((bytes, mime)) => response.header(CONTENT_TYPE, mime).body(Cow::Owned(bytes)),
         None => response.status(StatusCode::NOT_FOUND).body(Cow::Borrowed(&[][..])),
     }
     .expect("static response parts are valid")
+}
+
+fn from_pack(app: &AppHandle, path: &str) -> Option<(Vec<u8>, String)> {
+    let file = pack_path(&dir(app)?, path)?;
+    Some((fs::read(file).ok()?, MimeType::parse_from_uri(path).to_string()))
+}
+
+fn bundled(app: &AppHandle, path: &str) -> Option<(Vec<u8>, String)> {
+    let assets = app.asset_resolver();
+    assets.iter().any(|(key, _)| key.trim_start_matches('/') == path).then_some(())?;
+    assets.get(path.to_owned()).map(|asset| (asset.bytes, asset.mime_type))
 }
 
 #[cfg(test)]

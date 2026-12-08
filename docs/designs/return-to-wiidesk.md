@@ -1,6 +1,6 @@
 # Return to WiiDesk when a game exits
 
-Status: approved by the owner on Dec 7, 2026 for this scope only. The in-game HOME overlay, a Decky shim and Guide button capture are shelved; Steam's own in-game menu stays.
+Status: the `--keep` helper and `return.flag` described here are replaced on branch `option-a-hidden-menu` by [ADR 0006](../adr/0006-hidden-menu-while-playing.md): WiiDesk stays alive and hides, and the page gets a `game-over` event instead of reading a marker. Approved by the owner on Dec 7, 2026 for this scope only. The in-game HOME overlay, a Decky shim and Guide button capture are shelved; Steam's own in-game menu stays.
 
 ## Problem
 

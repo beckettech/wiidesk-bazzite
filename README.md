@@ -24,7 +24,7 @@ Under Steam Input, follow [docs/steam-input.md](docs/steam-input.md) so the righ
 
 ## Launching
 
-Channels launch `steam://rungameid/<id>` (Steam apps and 64-bit non-Steam shortcut ids) or open `https://` links. Anything else is rejected in Rust. To start a game, the app exits and asks Steam to run the title, so the overlay and Steam Input attach to the game ([ADR 0001](docs/adr/0001-yield-then-launch.md)). A small helper (the same binary, run as `--keep`) waits for that game to exit and then asks Steam to start WiiDesk again; see [the design](docs/designs/return-to-wiidesk.md).
+Channels launch `steam://rungameid/<id>` (Steam apps and 64-bit non-Steam shortcut ids) or open `https://` links. Anything else is rejected in Rust. To start a game, the app asks Steam to run the title, so the overlay and Steam Input attach to the game, then hides its own window and stops reading the controller. When the game exits the window comes back with the welcome-back screen ([ADR 0006](docs/adr/0006-hidden-menu-while-playing.md), [ADR 0001](docs/adr/0001-yield-then-launch.md)).
 
 ## Steam import
 

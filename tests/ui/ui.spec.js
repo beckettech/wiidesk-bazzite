@@ -707,6 +707,7 @@ test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives wa
 
 test('while a game runs the menu music stays off, and game-over brings back the welcome-back screen and the music', async ({ page }) => {
     await boot(page, { tauri: true });
+    await page.evaluate(() => { document.querySelector('.splash').innerHTML = '<div class="warning">warning</div>'; });
     await page.evaluate(() => { bgMusicToggle(true); gameStarted(); bgMusicToggle(true); });
     expect(await page.evaluate(() => ({ held: musicHeld, paused: bgMusicAudio.paused }))).toEqual({ held: true, paused: true });
     await emit(page, true, 'game-over');

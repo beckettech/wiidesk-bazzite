@@ -32,22 +32,16 @@ async function boot(page, { tauri = false, channels = CHANNELS, imported = [], h
         }];
         if (tauri) {
             window.__invoked = [];
-            window.__returnMarker = window.__returnMarker || false;
             window.__imported = imported;
             window.__discTarget = discTarget;
             window.fetch = url => Promise.resolve({ ok: true, blob: () => Promise.resolve(url), text: () => Promise.resolve('') });
             URL.createObjectURL = url => 'blob:wiidesk/' + url.split('/').pop();
             window.__TAURI__ = {
-                event: { listen: (name, cb) => { window.__emit = payload => cb({ payload }); return Promise.resolve(); } },
+                event: { listen: (name, cb) => { (window.__listeners = window.__listeners || {})[name] = cb; return Promise.resolve(); } },
                 core: {
                     invoke: (cmd, args) => {
                         if (cmd === 'steam_import') return Promise.resolve(window.__imported);
                         if (cmd === 'disc_launch_target') return Promise.resolve(window.__discTarget);
-                        if (cmd === 'take_return_marker') {
-                            const marked = window.__returnMarker;
-                            window.__returnMarker = false;
-                            return Promise.resolve(marked);
-                        }
                         window.__invoked.push([cmd, args]);
                         return Promise.resolve();
                     }
@@ -71,7 +65,7 @@ async function pad(page, name) {
     await frames(page);
 }
 
-const emit = (page, payload) => page.evaluate(p => window.__emit(p), payload);
+const emit = (page, payload, name = 'nav') => page.evaluate(([n, p]) => window.__listeners[n]({ payload: p }), [name, payload]);
 
 const DEFAULT_TITLES = ['Disc Channel', 'Mii Channel', 'Photo Channel', 'Wii Shop Channel', 'News Channel', 'YouTube', 'Web Browser'];
 
@@ -711,17 +705,22 @@ test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives wa
     await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
 });
 
-test('the keeper marker shows the welcome-back screen once, and a cold start after it waits on the warning', async ({ page }) => {
-    await page.addInitScript(() => {
-        window.__returnMarker = sessionStorage.getItem('test-marker') !== 'used';
-        sessionStorage.setItem('test-marker', 'used');
-    });
+test('while a game runs the menu music stays off, and game-over brings back the welcome-back screen and the music', async ({ page }) => {
     await boot(page, { tauri: true });
+    await page.evaluate(() => { bgMusicToggle(true); gameStarted(); bgMusicToggle(true); });
+    expect(await page.evaluate(() => ({ held: musicHeld, paused: bgMusicAudio.paused }))).toEqual({ held: true, paused: true });
+    await emit(page, true, 'game-over');
     expect((await splashState(page)).welcome).toBe(true);
+    expect(await page.evaluate(() => musicHeld)).toBe(false);
     await expect.poll(async () => (await splashState(page)).welcome, { timeout: 9000 }).toBe(false);
-    await page.reload();
-    await page.waitForFunction(() => window.Nav && Nav.focused());
-    expect(await splashState(page)).toEqual({ warning: false, welcome: false });
+});
+
+test('a launch that never started brings the menu back without the welcome-back screen', async ({ page }) => {
+    await boot(page, { tauri: true });
+    await page.evaluate(() => gameStarted());
+    await emit(page, false, 'game-over');
+    expect((await splashState(page)).welcome).toBe(false);
+    expect(await page.evaluate(() => musicHeld)).toBe(false);
 });
 
 test('Edit shows the built-in channel art page for a stock channel and its preview video in the wide box', async ({ page }) => {

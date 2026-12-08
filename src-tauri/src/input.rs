@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -162,6 +163,12 @@ pub fn accepts(pad: &PadInfo, all: &[PadInfo]) -> bool {
         && (pad.is_steam_virtual() || !all.iter().any(|p| !p.ignored() && p.is_steam_virtual()))
 }
 
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn pause(paused: bool) {
+    PAUSED.store(paused, Ordering::Relaxed);
+}
+
 pub fn spawn(app: AppHandle) {
     thread::spawn(move || {
         let mut gilrs = match Gilrs::new() {
@@ -174,6 +181,10 @@ pub fn spawn(app: AppHandle) {
         let mut mapper = Mapper::default();
         loop {
             while let Some(event) = gilrs.next_event() {
+                if PAUSED.load(Ordering::Relaxed) {
+                    mapper = Mapper::default();
+                    continue;
+                }
                 if event.event == EventType::Disconnected {
                     mapper = Mapper::default();
                     continue;
@@ -206,8 +217,10 @@ pub fn spawn(app: AppHandle) {
                     let _ = app.emit("nav", nav);
                 }
             }
-            for nav in mapper.tick(Instant::now()) {
-                let _ = app.emit("nav", nav);
+            if !PAUSED.load(Ordering::Relaxed) {
+                for nav in mapper.tick(Instant::now()) {
+                    let _ = app.emit("nav", nav);
+                }
             }
             thread::sleep(TICK);
         }

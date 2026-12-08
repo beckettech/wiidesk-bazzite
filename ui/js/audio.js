@@ -3,6 +3,7 @@ bgMusicAudio.loop = true;
 bgMusicAudio.volume = userConfig ? userConfig.musicVol : 0.5;
 
 var mediaUrls = {};
+var musicHeld = false;
 
 function blobUrl(path) {
     // why: docs/adr/0002-sound-through-blob-urls.md
@@ -17,6 +18,7 @@ function soundUrl(name) {
 }
 
 function bgMusicToggle(forceToggle) {
+    if (musicHeld) return;
     var play = forceToggle !== undefined ? forceToggle : bgMusicAudio.paused;
     if (!play) return bgMusicAudio.pause();
     soundUrl('bg-music.mp3')

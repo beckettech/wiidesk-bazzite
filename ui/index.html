@@ -77,6 +77,7 @@
             detectPack();
             await importSteam();
             renderMainMenuGrid();
+            if (window.__TAURI__) window.__TAURI__.event.listen('game-over', e => gameOver(e.payload));
             if (!(await cameBack())) await splashGate();
             startup();
         });
@@ -327,7 +328,7 @@
                 return;
             }
             window.__TAURI__.core.invoke('launch', { target: target })
-                .then(() => menuReturn())
+                .then(() => { menuReturn(); gameStarted(); })
                 .catch(err => cmAlert("Couldn't launch that: " + err));
 
             var chaudio = document.getElementById('chSpec');

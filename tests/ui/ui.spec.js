@@ -701,13 +701,13 @@ test('a cold start still waits on the health warning, and shows no welcome-back 
     expect(await splashState(page)).toEqual({ warning: true, welcome: false });
 });
 
-test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives way to the menu after 3 s', async ({ page }) => {
+test('HOME > Wii Menu > Yes reloads into the welcome-back screen, which gives way to the menu after 7 s', async ({ page }) => {
     await page.route('**/assets/splash.html', route => route.fulfill({ body: '<div class="warning">warning</div>' }));
     await boot(page);
     await Promise.all([page.waitForEvent('load'), page.evaluate(() => rm2())]);
     expect(await splashState(page)).toEqual({ warning: false, welcome: true });
     expect(await page.evaluate(() => sessionStorage.getItem('wiidesk-skipwarn'))).toBeNull();
-    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 4000 }).toBe(false);
+    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 9000 }).toBe(false);
     await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
 });
 
@@ -718,7 +718,7 @@ test('the keeper marker shows the welcome-back screen once, and a cold start aft
     });
     await boot(page, { tauri: true });
     expect((await splashState(page)).welcome).toBe(true);
-    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 4000 }).toBe(false);
+    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 9000 }).toBe(false);
     await page.reload();
     await page.waitForFunction(() => window.Nav && Nav.focused());
     expect(await splashState(page)).toEqual({ warning: false, welcome: false });
@@ -770,6 +770,8 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the tip
             insideSplash: welcome.parentElement.classList.contains('splash'),
             tip: welcome.querySelector('.tip').textContent.replace(/\s+/g, ' ').trim(),
             homeIcon: !!welcome.querySelector('.tip svg.home-icon'),
+            tipOpacity: getComputedStyle(welcome.querySelector('.tip')).opacity,
+            tipSizeVw: Math.round(parseFloat(getComputedStyle(welcome.querySelector('.tip')).fontSize) / innerWidth * 1000) / 10,
             tipBottomGap: Math.round((innerHeight - tip.bottom) / innerHeight * 100),
             tipCentered: Math.abs(tip.left + tip.width / 2 - innerWidth / 2) < 2,
             gifWidth: Math.round(parseFloat(style.width) / innerWidth * 100),
@@ -780,6 +782,8 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the tip
         insideSplash: true,
         tip: 'Press the HOME Button to open the Wii menu',
         homeIcon: true,
+        tipOpacity: '1',
+        tipSizeVw: 2.2,
         tipBottomGap: 5,
         tipCentered: true,
         gifWidth: 70,
@@ -787,25 +791,21 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the tip
     });
 });
 
-test('Start on the controller, or ESC on the keyboard, dismisses the welcome-back screen early, and A does not', async ({ page }) => {
+test('any button dismisses the welcome-back screen early, and nothing behind it opens', async ({ page }) => {
     await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
     await boot(page);
     expect((await splashState(page)).welcome).toBe(true);
     await pad(page, 'a');
-    expect((await splashState(page)).welcome).toBe(true);
-    await pad(page, 'start');
     expect((await splashState(page)).welcome).toBe(false);
     await expect(page.locator('.main-menu')).not.toHaveClass(/disabled/);
     await expect(page.locator('.home-menu')).toBeHidden();
 });
 
-test('ESC dismisses the welcome-back screen, and the Start button from Rust does too', async ({ page }) => {
+test('A from Rust dismisses the welcome-back screen, and so does ESC', async ({ page }) => {
     await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
     await boot(page, { tauri: true });
     expect((await splashState(page)).welcome).toBe(true);
     await emit(page, { kind: 'press', key: 'a' });
-    expect((await splashState(page)).welcome).toBe(true);
-    await emit(page, { kind: 'press', key: 'start' });
     expect((await splashState(page)).welcome).toBe(false);
     await page.evaluate(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
     await page.reload();
@@ -813,4 +813,69 @@ test('ESC dismisses the welcome-back screen, and the Start button from Rust does
     expect((await splashState(page)).welcome).toBe(true);
     await page.keyboard.press('Escape');
     expect((await splashState(page)).welcome).toBe(false);
+});
+
+test('the welcome-back screen stays up past 3 s and leaves by 7 s', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await boot(page);
+    await page.waitForTimeout(4000);
+    expect((await splashState(page)).welcome).toBe(true);
+    await expect.poll(async () => (await splashState(page)).welcome, { timeout: 4500 }).toBe(false);
+});
+
+test('a D-pad move also dismisses the welcome-back screen', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await boot(page);
+    expect((await splashState(page)).welcome).toBe(true);
+    await pad(page, 'right');
+    expect((await splashState(page)).welcome).toBe(false);
+    await page.evaluate(() => sessionStorage.setItem('wiidesk-skipwarn', 'true'));
+    await page.reload();
+    await page.waitForFunction(() => window.Nav);
+    expect((await splashState(page)).welcome).toBe(true);
+    await page.mouse.move(400, 400);
+    await page.mouse.move(420, 410);
+    expect((await splashState(page)).welcome).toBe(true);
+});
+
+const nextArrow = page => page.evaluate(() => {
+    const next = document.querySelector('.next');
+    const shown = el => !!el && el.getClientRects().length > 0;
+    return { visible: shown(next), plus: next.classList.contains('last') && shown(next.querySelector('.plus')), arrow: shown(next.querySelector('.def')) || shown(next.querySelector('.hover')), page: currentMenuPage };
+});
+
+test('the last page shows the plus circle instead of the next arrow, and earlier pages keep the arrow', async ({ page }) => {
+    await boot(page);
+    expect(await nextArrow(page)).toEqual({ visible: true, plus: false, arrow: true, page: 1 });
+    await page.evaluate(() => Nav.page(1));
+    expect(await nextArrow(page)).toEqual({ visible: true, plus: true, arrow: false, page: 2 });
+    await page.evaluate(() => Nav.page(-1));
+    expect(await nextArrow(page)).toEqual({ visible: true, plus: false, arrow: true, page: 1 });
+});
+
+test('pressing A on the last-page plus circle stays on the last page', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => Nav.page(1));
+    await page.click('.next');
+    expect(await menuPage(page)).toBe(2);
+});
+
+test('Manage Channels help uses controller buttons, not mouse words', async ({ page }) => {
+    await boot(page);
+    const hint = await page.locator('.cm-hint').innerText();
+    expect(hint).not.toMatch(/drag|click/i);
+    for (const button of ['D-pad', 'A', 'B']) expect(hint).toContain(button);
+});
+
+test('Edit dialog helper notes sit on their own line under the field name', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => cmOpenAddModal());
+    const subs = await page.$$eval('.cm-modal .cm-field-label .cm-sub', els => els.map(el => {
+        const label = el.parentElement;
+        const range = document.createRange();
+        range.selectNodeContents(label.firstChild);
+        return { display: getComputedStyle(el).display, belowLabel: el.getBoundingClientRect().top >= range.getBoundingClientRect().bottom - 1, fits: el.scrollWidth <= el.clientWidth + 1 };
+    }));
+    expect(subs.length).toBe(3);
+    for (const sub of subs) expect(sub).toEqual({ display: 'block', belowLabel: true, fits: true });
 });

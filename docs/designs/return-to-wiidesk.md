@@ -43,8 +43,16 @@ Approved by the owner on Dec 7, 2026. Upstream WiiDesk sets a `wiidesk-skipwarn`
 
 The helper starts a new WiiDesk process, so `sessionStorage` is empty. Instead the helper writes an empty marker file, `return.flag`, in `~/.local/share/wiidesk-bazzite/` (or `$XDG_DATA_HOME/wiidesk-bazzite/`) just before it asks Steam to start WiiDesk. At startup the page calls the Rust command `take_return_marker`, which deletes the marker and returns true only if it was written in the last 2 minutes. A stale marker from a failed relaunch is deleted and ignored, so a later cold start still shows the health warning.
 
-Presses during the 3 seconds of the welcome-back screen are swallowed, so nothing behind it opens.
+Input during the welcome-back screen is swallowed, so nothing behind it opens.
 
 The welcome-back markup and CSS are upstream's own: the `.welcomeback` block sits inside `.splash`, so upstream's `.splash div .tip` rule puts the tip line at the bottom and `.splash .channels` places `return.gif` 70vw wide from 10vh down. An earlier version put `.welcomeback` in its own `.splash` element, which skipped the tip rule and left the tip in the middle of the screen.
 
-The owner asked on Dec 7, 2026 to replace upstream's "Press ESC" with the Wii's HOME Button. The tip now reads "Press the [HOME icon] HOME Button to open the Wii menu", in upstream's position and font, with the icon drawn inline as SVG. The controller's Guide button never reaches WiiDesk: Steam keeps it for Quick Access and the overlay (docs/steam-input.md), and the gamepad code ignores it. The Start button is the one WiiDesk already uses to open its HOME menu, so Start dismisses the welcome-back screen early, and ESC stays as the keyboard fallback. Other buttons and clicks are ignored while it shows.
+The owner asked on Dec 7, 2026 to replace upstream's "Press ESC" with the Wii's HOME Button. The tip now reads "Press the [HOME icon] HOME Button to open the Wii menu", in upstream's position and font, with the icon drawn inline as SVG. The controller's Guide button never reaches WiiDesk: Steam keeps it for Quick Access and the overlay (docs/steam-input.md), and the gamepad code ignores it. The Start button is the one WiiDesk already uses to open its HOME menu, so Start dismisses the welcome-back screen early, and ESC stays as the keyboard fallback.
+
+On Dec 8, 2026 the owner approved making the tip easier to read. The welcome-back tip is now 2.2vw, white and fully opaque, where upstream's tip is the inherited size at 60% opacity. The screen stays for 7 seconds instead of 3, and any button, D-pad move, key or click dismisses it early. Pointer motion alone does not.
+
+## Last-page plus circle
+
+Approved by the owner on Dec 8, 2026. In the release video the right-hand page arrow on the last page is a light-blue outlined circle with a gray plus and a small arrow on its right side (reference frame 5 in the plan folder). Upstream hides the next arrow on the last page instead.
+
+The `.next` element now always shows on the menu. On the last page it gets the class `last`, which hides the arrow images and shows an inline SVG drawn to match that frame. The SVG is our own drawing, so no Nintendo image goes into the repo. The real Wii's plus circle does nothing when selected, and neither does ours: `Nav.page(1)` returns false on the last page. It can still take focus like the arrow did.

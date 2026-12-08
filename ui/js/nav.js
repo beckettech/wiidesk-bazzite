@@ -263,7 +263,7 @@ var Nav = (function () {
 
     function handle(event) {
         if (window.splashRelease) {
-            if (event.kind === 'press') window.splashRelease(event.key);
+            if (event.kind === 'press' || event.kind === 'move') window.splashRelease(event.key);
             return;
         }
         sync();

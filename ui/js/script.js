@@ -93,10 +93,8 @@ function showWelcomeBack() {
             welcome.closest('.splash').classList.add('disabled');
             done(true);
         };
-        var timer = setTimeout(finish, 3000);
-        window.splashRelease = key => {
-            if (key === 'start') finish();
-        };
+        var timer = setTimeout(finish, 7000);
+        window.splashRelease = () => finish();
     });
 }
 

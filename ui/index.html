@@ -36,7 +36,7 @@
             currentMenuPage = 1;
             grid.scrollLeft = 0;
             $('.prev').css('display', 'none');
-            $('.next').css('display', pagesNeeded > 1 ? 'flex' : 'none');
+            $('.next').css('display', 'flex').toggleClass('last', pagesNeeded < 2);
         }
 
         function showPage(page) {
@@ -46,7 +46,7 @@
             currentMenuPage = page;
             document.querySelector('.grid').scrollLeft = pages[page - 1].offsetLeft - pages[0].offsetLeft;
             $('.prev').css('display', page > 1 ? 'flex' : 'none');
-            $('.next').css('display', page < pages.length ? 'flex' : 'none');
+            $('.next').css('display', 'flex').toggleClass('last', page === pages.length);
             playSFX('nextprev.mp3', userConfig.sfxVol);
             return true;
         }
@@ -104,6 +104,11 @@
             <div class="next" aria-label="Next page">
                 <img src="assets/next-hover.png" class="hover" alt="" />
                 <img src="assets/next-default.png" class="def" alt="" />
+                <svg class="plus" viewBox="0 0 80 64" aria-hidden="true">
+                    <circle cx="30" cy="32" r="27" fill="#eef6fb" stroke="#5cc3ee" stroke-width="3.5" />
+                    <path d="M30 17v30M15 32h30" stroke="#a6a6a6" stroke-width="7" stroke-linecap="round" />
+                    <path d="M60 20l14 12-14 12z" fill="#7fd0f2" stroke="#4fb8e8" stroke-width="1.5" stroke-linejoin="round" />
+                </svg>
             </div>
         </div>
 
@@ -178,8 +183,8 @@
             <div class="cm-wrap">
                 <h1 class="cm-title">Manage Channels</h1>
                 <p class="cm-hint">
-                    <strong>Drag</strong> a channel to move it, or use the arrows. Click the blue wrench to edit one, or the red <strong>&times;</strong> to remove it.
-                    Click the dashed tile to add a new channel and pick its looks.
+                    Use the <strong>D-pad</strong> to pick a channel, then press <strong>A</strong> on its green arrows to move it, the blue pencil to edit it, or the red <strong>&times;</strong> to remove it.
+                    Press <strong>A</strong> on the dashed tile to add a new channel, and <strong>B</strong> to go back.
                 </p>
                 <div class="cm-grid ch-c" id="cmGrid"></div>
             </div>

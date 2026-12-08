@@ -778,7 +778,7 @@ test('the welcome-back screen uses upstream markup: inside .splash, with the tip
     });
     expect(layout).toEqual({
         insideSplash: true,
-        tip: 'Press the HOME Button to open the Wii pause menu',
+        tip: 'Press the HOME Button to open the Wii menu',
         homeIcon: true,
         tipBottomGap: 5,
         tipCentered: true,

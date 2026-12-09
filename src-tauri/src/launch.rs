@@ -1,6 +1,10 @@
+use std::path::Path;
 use std::process::Command;
+use std::thread;
 
-use tauri::{AppHandle, Url};
+use tauri::{AppHandle, Emitter, Manager, Url};
+
+use crate::{input, watch};
 
 pub const RUN_GAME: &str = "steam://rungameid/";
 
@@ -41,30 +45,37 @@ fn run(command: &mut Command) -> Result<(), String> {
     status.success().then_some(()).ok_or_else(|| format!("{command:?} failed: {status}"))
 }
 
-fn yield_launch(app: &AppHandle, id: u64) -> Result<(), String> {
-    // why: docs/adr/0001-yield-then-launch.md
-    let mut command = Command::new("systemd-run");
-    command.args(["--user", "--collect", "--quiet", "--on-active=2", "--timer-property=AccuracySec=100ms"]);
-    match crate::keeper::home_id(std::env::var("SteamGameId").ok().as_deref()) {
-        Some(home) => {
-            let exe = std::env::current_exe().map_err(|err| format!("cannot find the app's own path: {err}"))?;
-            command.arg(exe).args(["--keep", &id.to_string(), &home.to_string()]);
+fn hold_menu(app: &AppHandle, id: u64) -> Result<(), String> {
+    // why: docs/adr/0006-hidden-menu-while-playing.md
+    run(Command::new("systemd-run").args(["--user", "--collect", "--quiet", "steam"]).arg(format!("{RUN_GAME}{id}")))?;
+    input::pause(true);
+    let app = app.clone();
+    thread::spawn(move || {
+        let proc = Path::new("/proc");
+        let window = app.get_webview_window("main");
+        let started = watch::wait_for_start(proc, watch::app_id(id), watch::START_TIMEOUT, watch::POLL);
+        if started {
+            if let Some(window) = &window {
+                let _ = window.hide();
+            }
+            watch::wait_for_exit(proc, watch::app_id(id), watch::POLL);
         }
-        None => {
-            command.arg("steam").arg(format!("{RUN_GAME}{id}"));
+        if let Some(window) = &window {
+            let _ = window.show();
+            let _ = window.set_focus();
         }
-    }
-    run(&mut command)?;
-    app.exit(0);
+        input::pause(false);
+        let _ = app.emit("game-over", started);
+    });
     Ok(())
 }
 
 #[tauri::command]
 pub async fn launch(app: AppHandle, target: String) -> Result<(), String> {
     match parse(&target)? {
-        Target::Steam(id) => yield_launch(&app, id)?,
+        Target::Steam(id) => hold_menu(&app, id)?,
         // why: docs/adr/0005-youtube-tv-brave.md
-        Target::Web(url) if is_youtube_tv(&url) => yield_launch(&app, YOUTUBE_TV_SHORTCUT)?,
+        Target::Web(url) if is_youtube_tv(&url) => hold_menu(&app, YOUTUBE_TV_SHORTCUT)?,
         Target::Web(url) => run(Command::new("steam").arg(format!("steam://openurl/{url}")))?,
     }
     Ok(())

@@ -73,13 +73,20 @@ function splashGate() {
 }
 
 async function cameBack() {
-    if (sessionStorage.getItem('wiidesk-skipwarn')) {
-        sessionStorage.removeItem('wiidesk-skipwarn');
-        return showWelcomeBack();
-    }
-    if (!window.__TAURI__) return false;
-    var marked = await window.__TAURI__.core.invoke('take_return_marker').catch(() => false);
-    return marked ? showWelcomeBack() : false;
+    if (!sessionStorage.getItem('wiidesk-skipwarn')) return false;
+    sessionStorage.removeItem('wiidesk-skipwarn');
+    return showWelcomeBack();
+}
+
+function gameStarted() {
+    musicHeld = true;
+    bgMusicAudio.pause();
+}
+
+function gameOver(played) {
+    musicHeld = false;
+    bgMusicToggle(true);
+    if (played) showWelcomeBack();
 }
 
 function showWelcomeBack() {
